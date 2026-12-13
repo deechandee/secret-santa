@@ -66,13 +66,19 @@ export default async function HomePage({
               {bundle.hero.subline}
             </p>
 
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Link href={orderUrl} className="btn-primary px-7 py-3.5 text-sm sm:text-base">
+            <div className="mt-8 flex flex-col flex-wrap gap-3 sm:flex-row sm:items-center">
+              <Link
+                href={orderUrl}
+                className="btn-primary whitespace-nowrap px-6 py-3.5 text-sm sm:text-[15px]"
+              >
                 <span>{bundle.hero.primaryCta}</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
               </Link>
-              <a href="#sample" className="btn-secondary px-7 py-3.5 text-sm sm:text-base">
-                <Play className="h-4 w-4 text-accent" aria-hidden="true" />
+              <a
+                href="#sample"
+                className="btn-secondary whitespace-nowrap px-6 py-3.5 text-sm sm:text-[15px]"
+              >
+                <Play className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
                 <span>{bundle.hero.secondaryCta}</span>
               </a>
             </div>

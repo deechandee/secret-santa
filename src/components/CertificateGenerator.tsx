@@ -293,7 +293,7 @@ export function CertificateGenerator({
               maxLength={120}
               value={customNote}
               onChange={(e) => setCustomNote(e.target.value)}
-              placeholder="e.g. For always sharing and helping at home"
+              placeholder="e.g. For always sharing and helping"
               className="input-field mt-1.5"
             />
           </div>
