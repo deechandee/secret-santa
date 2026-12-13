@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown, Globe, Menu, Sparkles, X } from "lucide-react";
@@ -33,15 +33,47 @@ export function SiteHeader({
   announcement,
 }: SiteHeaderProps) {
   const pathname = usePathname();
+  const headerRef = useRef<HTMLElement>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
   const [extrasOpen, setExtrasOpen] = useState(false);
 
-  useEffect(() => {
+  const closeAll = useCallback(() => {
     setMobileOpen(false);
     setLangOpen(false);
     setExtrasOpen(false);
-  }, [pathname]);
+  }, []);
+
+  useEffect(() => {
+    closeAll();
+  }, [pathname, closeAll]);
+
+  // Close menus on outside click, hashchange, or Escape key
+  useEffect(() => {
+    if (!mobileOpen && !langOpen && !extrasOpen) return;
+
+    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        closeAll();
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeAll();
+    };
+    const handleHashChange = () => closeAll();
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("touchstart", handlePointerDown, { passive: true });
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("hashchange", handleHashChange);
+
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("touchstart", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("hashchange", handleHashChange);
+    };
+  }, [mobileOpen, langOpen, extrasOpen, closeAll]);
 
   // Compute current subPath without language prefix so switching language keeps the same page
   const getSubPath = () => {
@@ -83,6 +115,7 @@ export function SiteHeader({
             {announcement.linkLabel?.trim() && (
               <Link
                 href={buildLocalePath(langCode, announcement.linkHref || "/order")}
+                onClick={closeAll}
                 className="font-semibold underline decoration-current/60 underline-offset-4 hover:decoration-current"
               >
                 {announcement.linkLabel} →
@@ -92,11 +125,15 @@ export function SiteHeader({
         </div>
       )}
 
-      <header className="sticky top-0 z-40 border-b border-border/80 bg-bg/90 backdrop-blur-md">
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-40 border-b border-border/80 bg-bg/95 backdrop-blur-md"
+      >
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           {/* Logo */}
           <Link
             href={homeUrl}
+            onClick={closeAll}
             className="flex items-center gap-2.5 text-ink transition-opacity hover:opacity-85"
           >
             {logoUrl ? (
@@ -124,24 +161,28 @@ export function SiteHeader({
           <nav aria-label="Primary" className="hidden items-center gap-6 lg:flex">
             <Link
               href={`${homeUrl}#how-it-works`}
+              onClick={closeAll}
               className="whitespace-nowrap text-sm font-medium text-ink-muted transition-colors hover:text-ink"
             >
               {ui.navHowItWorks}
             </Link>
             <Link
               href={`${homeUrl}#packages`}
+              onClick={closeAll}
               className="whitespace-nowrap text-sm font-medium text-ink-muted transition-colors hover:text-ink"
             >
               {ui.navPricing}
             </Link>
             <Link
               href={`${homeUrl}#sample`}
+              onClick={closeAll}
               className="whitespace-nowrap text-sm font-medium text-ink-muted transition-colors hover:text-ink"
             >
               {ui.navSample}
             </Link>
             <Link
               href={`${homeUrl}#faq`}
+              onClick={closeAll}
               className="whitespace-nowrap text-sm font-medium text-ink-muted transition-colors hover:text-ink"
             >
               {ui.navFaq}
@@ -165,18 +206,21 @@ export function SiteHeader({
                 <div className="absolute right-0 mt-2 w-52 rounded-control border border-border bg-surface p-1.5 shadow-card">
                   <Link
                     href={letterUrl}
+                    onClick={closeAll}
                     className="block rounded-lg px-3 py-2 text-sm text-ink transition-colors hover:bg-surface-alt"
                   >
                     {ui.navLetter}
                   </Link>
                   <Link
                     href={certUrl}
+                    onClick={closeAll}
                     className="block rounded-lg px-3 py-2 text-sm text-ink transition-colors hover:bg-surface-alt"
                   >
                     {ui.navCertificate}
                   </Link>
                   <Link
                     href={contactUrl}
+                    onClick={closeAll}
                     className="block rounded-lg px-3 py-2 text-sm text-ink transition-colors hover:bg-surface-alt"
                   >
                     {ui.navContact}
@@ -196,6 +240,7 @@ export function SiteHeader({
                   onClick={() => {
                     setLangOpen((v) => !v);
                     setExtrasOpen(false);
+                    setMobileOpen(false);
                   }}
                   aria-expanded={langOpen}
                   className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-control border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-alt sm:px-3 sm:text-sm"
@@ -218,6 +263,7 @@ export function SiteHeader({
                           key={lang.code}
                           href={target}
                           role="menuitem"
+                          onClick={closeAll}
                           className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors ${
                             isActive
                               ? "bg-accent-soft font-semibold text-accent"
@@ -236,6 +282,7 @@ export function SiteHeader({
 
             <Link
               href={orderUrl}
+              onClick={closeAll}
               className="btn-primary hidden whitespace-nowrap px-4 py-2 text-sm sm:inline-flex"
             >
               {ui.navOrderNow}
@@ -243,8 +290,13 @@ export function SiteHeader({
 
             <button
               type="button"
-              onClick={() => setMobileOpen((v) => !v)}
+              onClick={() => {
+                setMobileOpen((v) => !v);
+                setLangOpen(false);
+                setExtrasOpen(false);
+              }}
               aria-expanded={mobileOpen}
+              aria-controls="mobile-nav-drawer"
               aria-label="Toggle navigation menu"
               className="inline-flex h-10 w-10 items-center justify-center rounded-control border border-border bg-surface text-ink lg:hidden"
             >
@@ -256,54 +308,66 @@ export function SiteHeader({
         {/* Mobile Nav Drawer */}
         {mobileOpen && (
           <nav
+            id="mobile-nav-drawer"
             aria-label="Mobile navigation"
-            className="border-t border-border bg-surface px-4 py-4 lg:hidden"
+            className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border bg-surface px-4 py-4 shadow-card lg:hidden"
           >
             <div className="flex flex-col gap-1">
               <Link
                 href={`${homeUrl}#how-it-works`}
-                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface-alt"
+                onClick={closeAll}
+                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink active:bg-surface-alt hover:bg-surface-alt"
               >
                 {ui.navHowItWorks}
               </Link>
               <Link
                 href={`${homeUrl}#packages`}
-                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface-alt"
+                onClick={closeAll}
+                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink active:bg-surface-alt hover:bg-surface-alt"
               >
                 {ui.navPricing}
               </Link>
               <Link
                 href={`${homeUrl}#sample`}
-                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface-alt"
+                onClick={closeAll}
+                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink active:bg-surface-alt hover:bg-surface-alt"
               >
                 {ui.navSample}
               </Link>
               <Link
                 href={`${homeUrl}#faq`}
-                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface-alt"
+                onClick={closeAll}
+                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink active:bg-surface-alt hover:bg-surface-alt"
               >
                 {ui.navFaq}
               </Link>
               <div className="my-2 border-t border-border" />
               <Link
                 href={letterUrl}
-                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface-alt"
+                onClick={closeAll}
+                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink active:bg-surface-alt hover:bg-surface-alt"
               >
                 {ui.navLetter}
               </Link>
               <Link
                 href={certUrl}
-                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface-alt"
+                onClick={closeAll}
+                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink active:bg-surface-alt hover:bg-surface-alt"
               >
                 {ui.navCertificate}
               </Link>
               <Link
                 href={contactUrl}
-                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface-alt"
+                onClick={closeAll}
+                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink active:bg-surface-alt hover:bg-surface-alt"
               >
                 {ui.navContact}
               </Link>
-              <Link href={orderUrl} className="btn-primary mt-3 w-full">
+              <Link
+                href={orderUrl}
+                onClick={closeAll}
+                className="btn-primary mt-3 w-full"
+              >
                 {ui.navOrderNow}
               </Link>
             </div>

@@ -94,10 +94,10 @@ export function BackupsTab({ ctx }: { ctx: AdminContextProps }) {
                 className="flex flex-wrap items-center justify-between gap-4 px-6 py-4"
               >
                 <div>
-                  <p className="text-sm font-medium text-ink">
-                    {b.summary}
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
+                    <span>{b.summary}</span>
                     {idx === 0 && (
-                      <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold uppercase text-accent">
+                      <span className="inline-block whitespace-nowrap rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold uppercase text-accent">
                         Latest Snapshot
                       </span>
                     )}

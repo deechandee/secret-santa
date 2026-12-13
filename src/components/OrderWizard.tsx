@@ -374,7 +374,7 @@ export function OrderWizard({
         {/* STEP 1: CHILDREN (1-5) */}
         {step === 1 && (
           <div>
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-display text-2xl font-semibold text-ink">
                 {ui.stepChildren} (1–5)
               </h2>
@@ -382,7 +382,7 @@ export function OrderWizard({
                 <button
                   type="button"
                   onClick={handleAddChild}
-                  className="btn-secondary px-3 py-2 text-xs"
+                  className="btn-secondary whitespace-nowrap px-3 py-2 text-xs"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{ui.addChild}</span>
@@ -654,10 +654,10 @@ export function OrderWizard({
         )}
 
         {/* Navigation Buttons */}
-        <div className="mt-8 flex items-center justify-between gap-4 border-t border-border pt-6">
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6">
           {step > 0 ? (
-            <button type="button" onClick={goBack} className="btn-secondary">
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <button type="button" onClick={goBack} className="btn-secondary whitespace-nowrap px-4 sm:px-6">
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{ui.backButton}</span>
             </button>
           ) : (
@@ -665,19 +665,19 @@ export function OrderWizard({
           )}
 
           {step < steps.length - 1 ? (
-            <button type="button" onClick={goNext} className="btn-primary">
+            <button type="button" onClick={goNext} className="btn-primary whitespace-nowrap px-5 sm:px-6">
               <span>{ui.nextButton}</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
             </button>
           ) : (
             <button
               type="button"
               disabled={submitting}
               onClick={handleSubmit}
-              className="btn-primary px-7"
+              className="btn-primary whitespace-nowrap px-5 sm:px-7"
             >
               <span>{submitting ? "Saving..." : ui.submitOrderButton}</span>
-              <Check className="h-4 w-4" aria-hidden="true" />
+              <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
             </button>
           )}
         </div>

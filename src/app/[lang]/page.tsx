@@ -142,7 +142,7 @@ export default async function HomePage({
       <section
         id="how-it-works"
         aria-labelledby="how-heading"
-        className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24"
+        className="scroll-mt-20 mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24"
       >
         <Reveal>
           <div className="mx-auto max-w-2xl text-center">
@@ -184,7 +184,7 @@ export default async function HomePage({
       <section
         id="packages"
         aria-labelledby="packages-heading"
-        className="border-y border-border/70 bg-surface-alt/45 py-20 sm:py-24"
+        className="scroll-mt-20 border-y border-border/70 bg-surface-alt/45 py-20 sm:py-24"
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <Reveal>
@@ -283,7 +283,7 @@ export default async function HomePage({
       <section
         id="sample"
         aria-labelledby="sample-heading"
-        className="mx-auto max-w-4xl px-4 py-20 sm:px-6 sm:py-24"
+        className="scroll-mt-20 mx-auto max-w-4xl px-4 py-20 sm:px-6 sm:py-24"
       >
         <Reveal>
           <div className="mx-auto max-w-2xl text-center">
@@ -410,7 +410,7 @@ export default async function HomePage({
         <section
           id="faq"
           aria-labelledby="faq-heading"
-          className="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-24"
+          className="scroll-mt-20 mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-24"
         >
           <Reveal>
             <div className="text-center">

@@ -184,12 +184,16 @@ export function SettingsTab({ ctx }: { ctx: AdminContextProps }) {
       <form onSubmit={handleSaveSettings} className="space-y-6">
         {/* Branding & Accent Color */}
         <section className="card-minimal space-y-5 p-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-lg font-semibold text-ink">
               Branding &amp; Theme Accent
             </h2>
-            <button type="submit" disabled={saving} className="btn-primary px-4 py-2 text-xs">
-              <Save className="h-3.5 w-3.5" />
+            <button
+              type="submit"
+              disabled={saving}
+              className="btn-primary whitespace-nowrap px-4 py-2 text-xs"
+            >
+              <Save className="h-3.5 w-3.5 shrink-0" />
               <span>{saving ? "Saving..." : "Save all settings"}</span>
             </button>
           </div>

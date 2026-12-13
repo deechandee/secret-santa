@@ -132,8 +132,8 @@ export function OrdersTab({ ctx }: { ctx: AdminContextProps }) {
     <div className="space-y-6">
       {/* Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[220px] max-w-sm">
+        <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative w-full sm:min-w-[220px] sm:max-w-sm sm:flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
             <input
               type="search"
@@ -148,7 +148,7 @@ export function OrdersTab({ ctx }: { ctx: AdminContextProps }) {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             aria-label="Filter by status"
-            className="input-field w-auto"
+            className="input-field w-full sm:w-auto"
           >
             {STATUSES.map((st) => (
               <option key={st} value={st}>
@@ -231,9 +231,9 @@ export function OrdersTab({ ctx }: { ctx: AdminContextProps }) {
           role="dialog"
           aria-modal="true"
           aria-label={`Order ${selected.orderNumber}`}
-          className="fixed inset-0 z-50 flex items-center justify-end bg-ink/45 p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-stretch justify-end bg-ink/45 p-0 sm:p-4"
         >
-          <div className="flex h-full w-full max-w-xl flex-col overflow-hidden bg-surface shadow-lifted sm:rounded-card">
+          <div className="flex h-[100dvh] w-full max-w-xl flex-col overflow-hidden bg-surface shadow-lifted sm:h-full sm:rounded-card">
             <div className="flex items-center justify-between border-b border-border px-6 py-4">
               <div>
                 <h2 className="font-display text-xl font-semibold text-ink">
@@ -247,7 +247,7 @@ export function OrdersTab({ ctx }: { ctx: AdminContextProps }) {
                 type="button"
                 onClick={() => setSelected(null)}
                 aria-label="Close order details"
-                className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-alt"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-control text-ink-muted hover:bg-surface-alt"
               >
                 <X className="h-5 w-5" />
               </button>
