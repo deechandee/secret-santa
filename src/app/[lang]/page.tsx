@@ -88,7 +88,6 @@ export default async function HomePage({
           <div className="lg:col-span-6">
             <a
               href="#sample"
-              aria-label={bundle.hero.secondaryCta}
               className="group block overflow-hidden rounded-card border border-border bg-surface p-3 shadow-card transition-shadow hover:shadow-lifted"
             >
               <div className="relative aspect-[16/10] overflow-hidden rounded-[12px] bg-[#241C19]">

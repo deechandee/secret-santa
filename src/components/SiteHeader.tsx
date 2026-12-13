@@ -113,7 +113,7 @@ export function SiteHeader({
                 >
                   <Sparkles className="h-4 w-4" />
                 </span>
-                <span className="font-display text-xl font-semibold tracking-tight text-ink">
+                <span className="whitespace-nowrap font-display text-xl font-semibold tracking-tight text-ink">
                   {siteName}
                 </span>
               </>
@@ -121,28 +121,28 @@ export function SiteHeader({
           </Link>
 
           {/* Desktop Navigation */}
-          <nav aria-label="Primary" className="hidden items-center gap-6 md:flex">
+          <nav aria-label="Primary" className="hidden items-center gap-6 lg:flex">
             <Link
               href={`${homeUrl}#how-it-works`}
-              className="text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+              className="whitespace-nowrap text-sm font-medium text-ink-muted transition-colors hover:text-ink"
             >
               {ui.navHowItWorks}
             </Link>
             <Link
               href={`${homeUrl}#packages`}
-              className="text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+              className="whitespace-nowrap text-sm font-medium text-ink-muted transition-colors hover:text-ink"
             >
               {ui.navPricing}
             </Link>
             <Link
               href={`${homeUrl}#sample`}
-              className="text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+              className="whitespace-nowrap text-sm font-medium text-ink-muted transition-colors hover:text-ink"
             >
               {ui.navSample}
             </Link>
             <Link
               href={`${homeUrl}#faq`}
-              className="text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+              className="whitespace-nowrap text-sm font-medium text-ink-muted transition-colors hover:text-ink"
             >
               {ui.navFaq}
             </Link>
@@ -156,7 +156,7 @@ export function SiteHeader({
                   setLangOpen(false);
                 }}
                 aria-expanded={extrasOpen}
-                className="inline-flex items-center gap-1 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+                className="inline-flex items-center gap-1 whitespace-nowrap text-sm font-medium text-ink-muted transition-colors hover:text-ink"
               >
                 {ui.navExtras}
                 <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -198,10 +198,10 @@ export function SiteHeader({
                     setExtrasOpen(false);
                   }}
                   aria-expanded={langOpen}
-                  aria-label="Select language"
-                  className="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-alt sm:px-3 sm:text-sm"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-control border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-alt sm:px-3 sm:text-sm"
                 >
                   <Globe className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                  <span className="sr-only">Language: </span>
                   <span>{currentLang.nativeName}</span>
                   <ChevronDown className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
                 </button>
@@ -236,7 +236,7 @@ export function SiteHeader({
 
             <Link
               href={orderUrl}
-              className="btn-primary hidden px-4 py-2 text-sm sm:inline-flex"
+              className="btn-primary hidden whitespace-nowrap px-4 py-2 text-sm sm:inline-flex"
             >
               {ui.navOrderNow}
             </Link>
@@ -246,7 +246,7 @@ export function SiteHeader({
               onClick={() => setMobileOpen((v) => !v)}
               aria-expanded={mobileOpen}
               aria-label="Toggle navigation menu"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-control border border-border bg-surface text-ink md:hidden"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-control border border-border bg-surface text-ink lg:hidden"
             >
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -257,7 +257,7 @@ export function SiteHeader({
         {mobileOpen && (
           <nav
             aria-label="Mobile navigation"
-            className="border-t border-border bg-surface px-4 py-4 md:hidden"
+            className="border-t border-border bg-surface px-4 py-4 lg:hidden"
           >
             <div className="flex flex-col gap-1">
               <Link

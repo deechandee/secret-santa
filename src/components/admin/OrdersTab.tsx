@@ -175,39 +175,39 @@ export function OrdersTab({ ctx }: { ctx: AdminContextProps }) {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border bg-bg text-xs uppercase tracking-wider text-ink-muted">
                 <tr>
-                  <th className="px-5 py-3">Order #</th>
-                  <th className="px-5 py-3">Customer</th>
-                  <th className="px-5 py-3">Package</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3">Date</th>
-                  <th className="px-5 py-3 text-right">Action</th>
+                  <th className="px-4 py-3">Order #</th>
+                  <th className="px-4 py-3">Customer</th>
+                  <th className="px-4 py-3">Package</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {orders.map((order) => (
                   <tr key={order.id} className="hover:bg-bg/50">
-                    <td className="px-5 py-3.5 font-mono text-xs font-semibold text-ink">
+                    <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs font-semibold text-ink">
                       {order.orderNumber}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5">
                       <div className="font-medium text-ink">{order.parentName}</div>
                       <div className="text-xs text-ink-muted">{order.parentEmail}</div>
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5">
                       <div className="text-ink">{order.productNameSnapshot}</div>
                       <div className="text-xs text-ink-muted">
                         {order.currencySnapshot} {order.priceSnapshot} · {order.languageCode}
                       </div>
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="whitespace-nowrap px-4 py-3.5">
                       <span className="inline-block rounded-full bg-surface-alt px-2.5 py-1 text-xs font-semibold capitalize text-ink">
                         {order.status.replace("_", " ")}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 text-xs text-ink-muted">
-                      {new Date(order.createdAt).toLocaleString()}
+                    <td className="whitespace-nowrap px-4 py-3.5 text-xs text-ink-muted">
+                      {new Date(order.createdAt).toLocaleDateString()}
                     </td>
-                    <td className="px-5 py-3.5 text-right">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right">
                       <button
                         type="button"
                         onClick={() => openDetail(order)}
