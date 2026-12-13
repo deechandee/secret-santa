@@ -1,30 +1,13 @@
 import type { Metadata } from "next";
-import { Noto_Sans_Sinhala, Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
 import type { CSSProperties } from "react";
+import "@fontsource-variable/playfair-display";
+import "@fontsource-variable/plus-jakarta-sans";
+import "@fontsource/noto-sans-sinhala/400.css";
+import "@fontsource/noto-sans-sinhala/600.css";
+import "@fontsource/noto-sans-sinhala/700.css";
 import { buildAccentTokens } from "@/lib/color";
 import { getSiteSettings } from "@/lib/content";
 import "./globals.css";
-
-const playfair = Playfair_Display({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-display",
-  display: "swap",
-});
-
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-sans",
-  display: "swap",
-});
-
-const notoSinhala = Noto_Sans_Sinhala({
-  subsets: ["sinhala"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-sinhala",
-  display: "swap",
-});
 
 export const dynamic = "force-dynamic";
 
@@ -42,11 +25,7 @@ export default async function RootLayout({
   const accentVars = buildAccentTokens(settings.accentColor) as CSSProperties;
 
   return (
-    <html
-      lang="en"
-      className={`${playfair.variable} ${jakarta.variable} ${notoSinhala.variable}`}
-      style={accentVars}
-    >
+    <html lang="en" style={accentVars}>
       <body className="min-h-screen bg-bg text-ink antialiased">{children}</body>
     </html>
   );

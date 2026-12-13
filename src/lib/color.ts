@@ -27,6 +27,11 @@ function rgbToHex(r: number, g: number, b: number): string {
   );
 }
 
+function toRgbTriplet(r: number, g: number, b: number): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return `${clamp(r)} ${clamp(g)} ${clamp(b)}`;
+}
+
 function relativeLuminance([r, g, b]: [number, number, number]): number {
   const toLinear = (c: number) => {
     const s = c / 255;
@@ -39,24 +44,28 @@ export function buildAccentTokens(accentHex: string): Record<string, string> {
   const base = normalizeHex(accentHex);
   const [r, g, b] = hexToRgb(base);
 
-  // Darken by 16% for hover state
-  const hover = rgbToHex(r * 0.84, g * 0.84, b * 0.84);
+  const hoverRgb: [number, number, number] = [r * 0.84, g * 0.84, b * 0.84];
+  const hover = rgbToHex(...hoverRgb);
 
-  // Blend 10% accent with 90% warm off-white (#FAF7F2 = 250, 247, 242)
-  const soft = rgbToHex(
+  const softRgb: [number, number, number] = [
     r * 0.1 + 250 * 0.9,
     g * 0.1 + 247 * 0.9,
-    b * 0.1 + 242 * 0.9
-  );
+    b * 0.1 + 242 * 0.9,
+  ];
+  const soft = rgbToHex(...softRgb);
 
-  // Ensure accessible contrast for text placed on the accent background
   const lum = relativeLuminance([r, g, b]);
   const contrast = lum > 0.36 ? "#1C1917" : "#FFFFFF";
+  const contrastRgb = lum > 0.36 ? "28 25 23" : "255 255 255";
 
   return {
     "--accent": base,
+    "--accent-rgb": toRgbTriplet(r, g, b),
     "--accent-hover": hover,
+    "--accent-hover-rgb": toRgbTriplet(...hoverRgb),
     "--accent-soft": soft,
+    "--accent-soft-rgb": toRgbTriplet(...softRgb),
     "--accent-contrast": contrast,
+    "--accent-contrast-rgb": contrastRgb,
   };
 }

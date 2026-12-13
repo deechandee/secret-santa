@@ -3,23 +3,40 @@
 @tailwind utilities;
 
 :root {
-  /* Core palette */
+  /* Fonts */
+  --font-display: "Playfair Display Variable", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, -apple-system, sans-serif;
+  --font-sinhala: "Noto Sans Sinhala", sans-serif;
+
+  /* Core palette (hex + RGB channels for Tailwind opacity modifiers) */
   --bg: #FAF7F2;
+  --bg-rgb: 250 247 242;
   --surface: #FFFFFF;
+  --surface-rgb: 255 255 255;
   --surface-alt: #F3EDE3;
+  --surface-alt-rgb: 243 237 227;
   --ink: #1C1917;
+  --ink-rgb: 28 25 23;
   --ink-muted: #57534E;
+  --ink-muted-rgb: 87 83 78;
   --border: #E7DFD3;
+  --border-rgb: 231 223 211;
 
   /* Dynamic festive accent (overridden inline from Admin settings) */
   --accent: #8B1E2D;
+  --accent-rgb: 139 30 45;
   --accent-hover: #731825;
+  --accent-hover-rgb: 115 24 37;
   --accent-soft: #F3E5E4;
+  --accent-soft-rgb: 243 229 228;
   --accent-contrast: #FFFFFF;
+  --accent-contrast-rgb: 255 255 255;
 
-  /* Soft gold highlight (sparingly used) */
-  --gold: #A88234;
+  /* Soft gold highlight (sparingly used, AA contrast >= 4.5 on surface) */
+  --gold: #8A6518;
+  --gold-rgb: 138 101 24;
   --gold-soft: #F5EEDB;
+  --gold-soft-rgb: 245 238 219;
 
   /* Radii */
   --radius-md: 12px;
