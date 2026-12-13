@@ -2,7 +2,9 @@ import crypto from "crypto";
 import fs from "fs/promises";
 import path from "path";
 
-export const UPLOAD_ROOT = path.join(process.cwd(), "storage", "uploads");
+export const UPLOAD_ROOT = process.env.UPLOAD_DIR
+  ? path.resolve(process.env.UPLOAD_DIR)
+  : path.join(process.cwd(), "storage", "uploads");
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 const ALLOWED_MIME_EXT: Record<string, string> = {
