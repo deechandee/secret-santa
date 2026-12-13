@@ -4,7 +4,6 @@ import {
   DEFAULT_EN_CONTENT,
   DEFAULT_FAQS,
   DEFAULT_PRODUCTS,
-  DEFAULT_SI_CONTENT,
   type LocalizedContentBundle,
 } from "../src/lib/default-content";
 
@@ -58,7 +57,7 @@ async function main() {
     console.log(`Admin user already exists: ${adminEmail}`);
   }
 
-  // 2. Seed languages (English default + Sinhala)
+  // 2. Seed default language (English; additional languages can be added anytime in Admin)
   await prisma.language.upsert({
     where: { code: "en" },
     update: {},
@@ -69,19 +68,6 @@ async function main() {
       isDefault: true,
       isEnabled: true,
       sortOrder: 0,
-    },
-  });
-
-  await prisma.language.upsert({
-    where: { code: "si" },
-    update: {},
-    create: {
-      code: "si",
-      name: "Sinhala",
-      nativeName: "සිංහල",
-      isDefault: false,
-      isEnabled: true,
-      sortOrder: 1,
     },
   });
 
@@ -112,9 +98,8 @@ async function main() {
     },
   });
 
-  // 4. Seed localized content bundles
+  // 4. Seed default English content bundle
   await seedLanguageContent("en", DEFAULT_EN_CONTENT);
-  await seedLanguageContent("si", DEFAULT_SI_CONTENT);
 
   // 5. Seed placeholder products if none exist
   const productCount = await prisma.product.count();

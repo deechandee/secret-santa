@@ -6,7 +6,6 @@
   /* Fonts */
   --font-display: "Playfair Display Variable", Georgia, serif;
   --font-sans: "Plus Jakarta Sans Variable", system-ui, -apple-system, sans-serif;
-  --font-sinhala: "Noto Sans Sinhala", sans-serif;
 
   /* Core palette (hex + RGB channels for Tailwind opacity modifiers) */
   --bg: #FAF7F2;
@@ -72,7 +71,7 @@ html {
 body {
   background-color: var(--bg);
   color: var(--ink);
-  font-family: var(--font-sans), var(--font-sinhala), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
@@ -81,13 +80,7 @@ h1,
 h2,
 h3,
 .font-display {
-  font-family: var(--font-display), var(--font-sinhala), Georgia, serif;
-}
-
-[lang="si"] h1,
-[lang="si"] h2,
-[lang="si"] h3 {
-  line-height: 1.32;
+  font-family: var(--font-display), Georgia, serif;
 }
 
 /* Accessible focus outlines */

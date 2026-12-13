@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 import "@fontsource-variable/playfair-display";
 import "@fontsource-variable/plus-jakarta-sans";
-import "@fontsource/noto-sans-sinhala/400.css";
-import "@fontsource/noto-sans-sinhala/700.css";
 import { buildAccentTokens } from "@/lib/color";
 import { getSiteSettings } from "@/lib/content";
 import "./globals.css";
