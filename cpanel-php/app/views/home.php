@@ -96,7 +96,7 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
       <p class="section-sub"><?= h($content['sectionHeadings']['productsSubtitle']) ?></p>
     </div>
 
-    <div class="grid-4">
+    <div class="<?= count($products) === 3 ? 'grid-3' : 'grid-4' ?>">
       <?php foreach ($products as $idx => $prod):
         $pal = $pkgAccents[$idx % count($pkgAccents)];
         $feats = json_decode((string)$prod['features_json'], true) ?: [];

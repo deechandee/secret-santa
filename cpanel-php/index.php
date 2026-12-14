@@ -29,6 +29,90 @@ if (str_starts_with($path, '/api/')) {
     handle_api_request($path, $method);
 }
 
+// Expiring 72-hour Video Delivery Page & Stream/Download (/video-download?token=...)
+if ($path === '/video-download') {
+    $pdo = db();
+    cleanup_expired_deliveries($pdo);
+    $token = preg_replace('/[^a-f0-9]/i', '', (string)($_GET['token'] ?? ''));
+    $settings = get_settings();
+    $siteName = (string)($settings['site_name'] ?? 'Santaroo');
+    $ord = null;
+    if ($token !== '') {
+        $st = $pdo->prepare('SELECT * FROM orders WHERE delivery_token = ? LIMIT 1');
+        $st->execute([$token]);
+        $ord = $st->fetch() ?: null;
+    }
+
+    $expiresTs = ($ord && !empty($ord['delivery_expires_at'])) ? strtotime((string)$ord['delivery_expires_at']) : false;
+    $isExpired = (!$ord || $expiresTs === false || time() > $expiresTs);
+    $filePath = ($ord && !empty($ord['delivery_file'])) ? (DELIVERIES_DIR . '/' . basename((string)$ord['delivery_file'])) : '';
+
+    if ($isExpired || !is_file($filePath)) {
+        if ($filePath !== '' && is_file($filePath)) {
+            @unlink($filePath);
+        }
+        http_response_code(410);
+        echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Video Link Expired — ' . h($siteName) . '</title><link rel="stylesheet" href="/assets/styles.css"></head><body><div class="section" style="text-align:center"><div class="container-sm"><div class="card" style="padding:36px;max-width:520px;margin:40px auto"><img src="/brand/santaroo-logo.png" alt="' . h($siteName) . '" style="height:48px;margin:0 auto 18px"><div style="font-size:36px">⏰</div><h1 class="section-title" style="font-size:24px;margin-top:10px">This video link has expired</h1><p style="font-size:14px;color:var(--ink-muted);margin-top:12px">For your family\'s privacy, delivered Santaroo videos remain available for 72 hours and are automatically removed after expiry. Need a fresh link? Contact our workshop with your order number.</p><a href="/contact" class="btn btn-primary" style="margin-top:22px">Contact Santaroo</a></div></div></div></body></html>';
+        exit;
+    }
+
+    // Stream / download actual video file with HTTP Range support
+    if (($_GET['file'] ?? '') === '1') {
+        $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
+        $mime = match ($ext) {
+            'mov' => 'video/quicktime',
+            'webm' => 'video/webm',
+            'm4v' => 'video/x-m4v',
+            default => 'video/mp4',
+        };
+        $size = (int)filesize($filePath);
+        $dlName = preg_replace('/[^A-Za-z0-9_-]/', '', (string)$ord['order_number']) . '-santa-video.' . $ext;
+        $forceDl = (($_GET['dl'] ?? '') === '1');
+        header('Content-Type: ' . $mime);
+        header('Accept-Ranges: bytes');
+        header('Cache-Control: private, no-store');
+        header('Content-Disposition: ' . ($forceDl ? 'attachment' : 'inline') . '; filename="' . $dlName . '"');
+
+        $start = 0;
+        $end = $size - 1;
+        if (!empty($_SERVER['HTTP_RANGE']) && preg_match('/bytes=(\d*)-(\d*)/', $_SERVER['HTTP_RANGE'], $rm)) {
+            if ($rm[1] !== '') $start = (int)$rm[1];
+            if ($rm[2] !== '') $end = min($end, (int)$rm[2]);
+            if ($start > $end || $start >= $size) {
+                http_response_code(416);
+                header("Content-Range: bytes */{$size}");
+                exit;
+            }
+            http_response_code(206);
+            header("Content-Range: bytes {$start}-{$end}/{$size}");
+        }
+        $length = $end - $start + 1;
+        header('Content-Length: ' . (string)$length);
+        $fp = fopen($filePath, 'rb');
+        if ($fp) {
+            fseek($fp, $start);
+            $remaining = $length;
+            while ($remaining > 0 && !feof($fp)) {
+                $chunk = fread($fp, min(65536, $remaining));
+                if ($chunk === false) break;
+                echo $chunk;
+                $remaining -= strlen($chunk);
+            }
+            fclose($fp);
+        }
+        exit;
+    }
+
+    // Branded Watch & Download landing page
+    $hoursLeft = max(1, (int)ceil(($expiresTs - time()) / 3600));
+    $kids = json_decode((string)$ord['children_json'], true) ?: [];
+    $childNames = implode(', ', array_map(static fn($c) => (string)($c['name'] ?? ''), $kids));
+    $streamUrl = '/video-download?token=' . urlencode($token) . '&file=1';
+    $dlUrl = $streamUrl . '&dl=1';
+    echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Your Santa Video — ' . h($siteName) . '</title><link rel="stylesheet" href="/assets/styles.css"></head><body><div class="section"><div class="container-sm"><div class="card" style="padding:28px;text-align:center"><img src="/brand/santaroo-logo.png" alt="' . h($siteName) . '" style="height:46px;margin:0 auto 14px"><span class="eyebrow" style="background:#FFF3D6;color:#9A5B00">🎅 Special North Pole Delivery</span><h1 class="section-title" style="font-size:26px;margin-top:10px">Your Santa Video for ' . h($childNames ?: 'Your Family') . '</h1><p style="font-size:13px;color:var(--ink-muted);margin-top:6px">Order Reference: <strong style="font-family:monospace">' . h((string)$ord['order_number']) . '</strong></p><div style="margin:20px auto;border-radius:14px;overflow:hidden;background:#000;border:1px solid var(--border)"><video controls playsinline preload="metadata" style="width:100%;max-height:520px;display:block" src="' . h($streamUrl) . '"></video></div><a href="' . h($dlUrl) . '" class="btn btn-primary" style="font-size:15px;padding:13px 28px">⬇ Download Video to Your Device</a><div class="alert alert-warn" style="margin-top:20px;margin-bottom:0;text-align:left"><strong>⏰ 72-Hour Validity Notice:</strong> For your family\'s privacy, this private link expires in approximately <strong>' . $hoursLeft . ' hour(s)</strong> (on ' . h(gmdate('D, j M Y · H:i', $expiresTs)) . ' UTC). Please download and save your video before it expires.</div></div></div></div></body></html>';
+    exit;
+}
+
 // robots.txt
 if ($path === '/robots.txt') {
     header('Content-Type: text/plain; charset=utf-8');

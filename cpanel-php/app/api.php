@@ -45,9 +45,14 @@ function handle_api_request(string $path, string $method): never {
         $product = $ps->fetch();
         if (!$product) json_response(['error' => 'Selected package is unavailable.'], 400);
 
-        // ZERO SERVER PHOTO STORAGE: Read uploaded photos strictly in memory, validate magic bytes, attach to email, never write to disk!
+        $orderNumber = 'SR-' . gmdate('Y') . '-' . strtoupper(bin2hex(random_bytes(3)));
+
+        // Save uploaded order photos privately inside .htaccess-protected data/order_photos/{orderNumber}/
+        // so Admin can securely download them from /admin -> Orders. Never publicly accessible or disclosed.
         $photoMeta = [];
         $attachments = [];
+        $totalAttachBytes = 0;
+        $extMap = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
         if (!empty($_FILES['photos']['tmp_name'])) {
             $tmpNames = (array)$_FILES['photos']['tmp_name'];
             $origNames = (array)$_FILES['photos']['name'];
@@ -55,25 +60,42 @@ function handle_api_request(string $path, string $method): never {
             if (count($tmpNames) > 6) {
                 json_response(['error' => 'Maximum of 6 photos allowed.'], 400);
             }
+            $orderDir = ORDER_PHOTOS_DIR . '/' . $orderNumber;
             foreach ($tmpNames as $idx => $tmpPath) {
                 if (!$tmpPath || !is_uploaded_file($tmpPath)) continue;
                 $size = (int)($sizes[$idx] ?? 0);
                 if ($size <= 0 || $size > 5 * 1024 * 1024) {
+                    delete_order_photos_on_disk($orderNumber);
                     json_response(['error' => 'Each photo must be under 5 MB.'], 400);
                 }
                 $bytes = file_get_contents($tmpPath);
-                @unlink($tmpPath); // ensure temp file removed immediately
+                @unlink($tmpPath);
                 $mime = detect_image_mime((string)$bytes);
-                if (!$mime) {
+                if (!$mime || !isset($extMap[$mime])) {
+                    delete_order_photos_on_disk($orderNumber);
                     json_response(['error' => 'Only valid JPG, PNG, WebP, or GIF images are allowed.'], 400);
                 }
-                $safeName = preg_replace('/[^\w.\- ]/', '_', basename((string)($origNames[$idx] ?? 'photo.jpg')));
-                $photoMeta[] = ['originalName' => $safeName, 'sizeBytes' => strlen((string)$bytes), 'notStoredOnServer' => true];
-                $attachments[] = ['filename' => $safeName, 'contentType' => $mime, 'content' => $bytes];
+                if (!is_dir($orderDir)) {
+                    mkdir($orderDir, 0750, true);
+                }
+                $safeOrig = preg_replace('/[^\w.\- ]/', '_', basename((string)($origNames[$idx] ?? ('photo-' . ($idx + 1) . '.' . $extMap[$mime]))));
+                $storedName = sprintf('photo-%d-%s.%s', count($photoMeta) + 1, bin2hex(random_bytes(4)), $extMap[$mime]);
+                file_put_contents($orderDir . '/' . $storedName, $bytes);
+
+                $photoMeta[] = [
+                    'index' => count($photoMeta),
+                    'storedName' => $storedName,
+                    'originalName' => $safeOrig,
+                    'mimeType' => $mime,
+                    'sizeBytes' => strlen((string)$bytes),
+                ];
+                if ($totalAttachBytes + strlen((string)$bytes) <= 8 * 1024 * 1024) {
+                    $attachments[] = ['filename' => $safeOrig, 'contentType' => $mime, 'content' => $bytes];
+                    $totalAttachBytes += strlen((string)$bytes);
+                }
             }
         }
 
-        $orderNumber = 'SR-' . gmdate('Y') . '-' . strtoupper(bin2hex(random_bytes(3)));
         $stmt = $pdo->prepare('INSERT INTO orders (order_number, product_id, product_name, price, currency, children_json, special_message, photos_meta_json, parent_name, parent_email, status, payment_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
         $stmt->execute([
             $orderNumber, $product['id'], $product['name'], $product['price'], $product['currency'],
@@ -106,27 +128,45 @@ function handle_api_request(string $path, string $method): never {
                 ->execute([$stripeRes['id'], $orderId]);
         }
 
-        // Send emails via native PHP mail() from noreply@santaroo.com.au
+        // Send branded HTML emails (with Santaroo logo) via native PHP mail() from noreply@santaroo.com.au
         $childrenText = implode("\n", array_map(
             static fn($c) => '- ' . $c['name'] . ($c['age'] ? " (age {$c['age']})" : '') . ($c['note'] ? " — {$c['note']}" : ''),
             $children
         ));
         $adminInbox = trim((string)($settings['mail_admin_email'] ?: $settings['contact_email']));
+        $baseUrl = rtrim(get_base_url(), '/');
         if ($adminInbox !== '') {
             send_santaroo_mail(
                 $adminInbox,
                 "[{$settings['site_name']}] New Order {$orderNumber} — {$product['name']}",
-                "New Santaroo order received!\n\nOrder #: {$orderNumber}\nPackage: {$product['name']} ({$product['currency']} {$product['price']})\nParent: {$parentName} <{$parentEmail}>\n\nChildren:\n{$childrenText}\n\nSpecial Instructions:\n" . ($specialMessage ?: '(none)') . "\n\nPhotos attached: " . count($attachments) . " (zero server storage — discarded immediately after sending).",
+                "A new Santaroo order has been placed!\n\nOrder #: {$orderNumber}\nPackage: {$product['name']} (" . format_money((float)$product['price'], (string)$product['currency']) . ")\nParent: {$parentName} <{$parentEmail}>\n\nChildren:\n{$childrenText}\n\nSpecial Instructions:\n" . ($specialMessage ?: '(none)') . "\n\nUploaded Photos: " . count($photoMeta) . " photo(s) — available to view and download privately inside Admin → Orders.",
                 $parentEmail,
-                $attachments
+                $attachments,
+                false,
+                [
+                    'badge' => 'New Order Alert',
+                    'heading' => "New Order {$orderNumber}",
+                    'ctaUrl' => $baseUrl . '/admin',
+                    'ctaLabel' => 'Open Admin Panel →',
+                ]
             );
         }
+        $parentContactReply = trim((string)($settings['contact_email'] ?: $settings['mail_admin_email']));
         send_santaroo_mail(
             $parentEmail,
             "We received your {$settings['site_name']} order ({$orderNumber})",
-            "Hi {$parentName},\n\nThank you for ordering from {$settings['site_name']}!\n\nOrder Reference: {$orderNumber}\nPackage: {$product['name']} (" . format_money((float)$product['price'], (string)$product['currency']) . ")\nChildren: {$childNamesList}\n\nPrivacy Guarantee: Any photos or videos you send us are never saved on our servers and are never disclosed publicly — not even as testimonials.\n\nWarm holiday wishes,\n{$settings['site_name']} Team"
+            "Hi {$parentName},\n\nThank you for ordering from {$settings['site_name']}! Santa's workshop has received your personalization details.\n\nOrder Reference: {$orderNumber}\nPackage: {$product['name']} (" . format_money((float)$product['price'], (string)$product['currency']) . ")\nChildren: {$childNamesList}\nUploaded Photos: " . count($photoMeta) . "\n\nWhat happens next?\nOnce your order is confirmed, our team crafts your personalized Santa greeting and emails you a private video link as soon as it is ready.\n\nWarm holiday wishes,\nThe {$settings['site_name']} Team",
+            $parentContactReply ?: null,
+            [],
+            false,
+            [
+                'badge' => 'Order Confirmed',
+                'heading' => "Thank you for your order, {$parentName}!",
+                'highlightTitle' => '100% Family Privacy Promise',
+                'highlightBox' => 'Your family photos and videos are kept strictly private for crafting your greeting and are NEVER publicly disclosed — never used as testimonials or marketing.',
+            ]
         );
-        unset($attachments); // release RAM immediately
+        unset($attachments);
 
         json_response(['id' => $orderId, 'orderNumber' => $orderNumber, 'checkoutUrl' => $checkoutUrl, 'stripeMode' => $stripeMode], 201);
     }
@@ -322,7 +362,254 @@ function handle_api_request(string $path, string $method): never {
             }
             exit;
         }
-        json_response(['orders' => $orders]);
+        $limitBytes = get_effective_upload_limit_bytes();
+        json_response([
+            'orders' => $orders,
+            'uploadMaxBytes' => $limitBytes,
+            'uploadMaxLabel' => format_bytes_human($limitBytes),
+            'zipSupported' => class_exists('ZipArchive'),
+        ]);
+    }
+
+    // ---- ADMIN ORDER PHOTOS: DOWNLOAD / PREVIEW / ZIP / DELETE ----
+    if (preg_match('#^/api/admin/orders/(\d+)/photos/(\d+)$#', $path, $m) && $method === 'GET') {
+        require_admin_api(false);
+        $orderId = (int)$m[1];
+        $photoIdx = (int)$m[2];
+        $st = $pdo->prepare('SELECT order_number, photos_meta_json FROM orders WHERE id = ?');
+        $st->execute([$orderId]);
+        $ord = $st->fetch();
+        if (!$ord) json_response(['error' => 'Order not found.'], 404);
+        $photos = json_decode((string)$ord['photos_meta_json'], true) ?: [];
+        $item = $photos[$photoIdx] ?? null;
+        if (!$item || empty($item['storedName'])) json_response(['error' => 'Photo not available on server.'], 404);
+        $safeOrder = preg_replace('/[^A-Za-z0-9_-]/', '', (string)$ord['order_number']);
+        $filePath = ORDER_PHOTOS_DIR . '/' . $safeOrder . '/' . basename((string)$item['storedName']);
+        if (!is_file($filePath)) json_response(['error' => 'Photo file has been deleted or is missing.'], 404);
+
+        $mime = (string)($item['mimeType'] ?? 'image/jpeg');
+        $dlName = preg_replace('/[^\w.\- ]/', '_', (string)($item['originalName'] ?? basename($filePath)));
+        $forceDl = (($_GET['download'] ?? '') === '1');
+        header('Content-Type: ' . $mime);
+        header('Content-Length: ' . (string)filesize($filePath));
+        header('Cache-Control: private, max-age=300');
+        header('Content-Disposition: ' . ($forceDl ? 'attachment' : 'inline') . '; filename="' . $dlName . '"');
+        readfile($filePath);
+        exit;
+    }
+
+    if (preg_match('#^/api/admin/orders/(\d+)/photos-zip$#', $path, $m) && $method === 'GET') {
+        require_admin_api(false);
+        if (!class_exists('ZipArchive')) json_response(['error' => 'ZIP extension is not enabled on this server.'], 500);
+        $orderId = (int)$m[1];
+        $st = $pdo->prepare('SELECT order_number, photos_meta_json FROM orders WHERE id = ?');
+        $st->execute([$orderId]);
+        $ord = $st->fetch();
+        if (!$ord) json_response(['error' => 'Order not found.'], 404);
+        $photos = json_decode((string)$ord['photos_meta_json'], true) ?: [];
+        $safeOrder = preg_replace('/[^A-Za-z0-9_-]/', '', (string)$ord['order_number']);
+
+        $tmpZip = tempnam(sys_get_temp_dir(), 'sr_photos_');
+        $zip = new ZipArchive();
+        if ($zip->open($tmpZip, ZipArchive::OVERWRITE) !== true) {
+            json_response(['error' => 'Could not create ZIP archive.'], 500);
+        }
+        $added = 0;
+        foreach ($photos as $idx => $p) {
+            if (empty($p['storedName'])) continue;
+            $fp = ORDER_PHOTOS_DIR . '/' . $safeOrder . '/' . basename((string)$p['storedName']);
+            if (is_file($fp)) {
+                $entryName = sprintf('%02d-%s', $idx + 1, preg_replace('/[^\w.\- ]/', '_', (string)($p['originalName'] ?? basename($fp))));
+                $zip->addFile($fp, $entryName);
+                $added++;
+            }
+        }
+        $zip->close();
+        if ($added === 0) {
+            @unlink($tmpZip);
+            json_response(['error' => 'No downloadable photos found for this order.'], 404);
+        }
+        header('Content-Type: application/zip');
+        header('Content-Disposition: attachment; filename="' . $safeOrder . '-photos.zip"');
+        header('Content-Length: ' . (string)filesize($tmpZip));
+        readfile($tmpZip);
+        @unlink($tmpZip);
+        exit;
+    }
+
+    if (preg_match('#^/api/admin/orders/(\d+)/photos$#', $path, $m) && $method === 'DELETE') {
+        require_admin_api();
+        $orderId = (int)$m[1];
+        $st = $pdo->prepare('SELECT order_number, photos_meta_json FROM orders WHERE id = ?');
+        $st->execute([$orderId]);
+        $ord = $st->fetch();
+        if (!$ord) json_response(['error' => 'Order not found.'], 404);
+        delete_order_photos_on_disk((string)$ord['order_number']);
+        $photos = json_decode((string)$ord['photos_meta_json'], true) ?: [];
+        foreach ($photos as &$p) {
+            unset($p['storedName']);
+            $p['deletedFromServer'] = true;
+        }
+        $pdo->prepare('UPDATE orders SET photos_meta_json = ? WHERE id = ?')
+            ->execute([json_encode($photos, JSON_UNESCAPED_UNICODE), $orderId]);
+        json_response(['ok' => true]);
+    }
+
+    // ---- ADMIN DELIVER ORDER (UPLOAD VIDEO OR EXTERNAL LINK + 72H EXPIRING EMAIL) ----
+    if (preg_match('#^/api/admin/orders/(\d+)/deliver$#', $path, $m) && $method === 'POST') {
+        require_admin_api();
+        cleanup_expired_deliveries($pdo);
+        $orderId = (int)$m[1];
+        $st = $pdo->prepare('SELECT * FROM orders WHERE id = ?');
+        $st->execute([$orderId]);
+        $ord = $st->fetch();
+        if (!$ord) json_response(['error' => 'Order not found.'], 404);
+
+        $isMultipart = str_contains(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data');
+        $d = $isMultipart ? $_POST : get_json_input();
+        $mode = trim((string)($d['deliveryMode'] ?? ''));
+        $externalUrl = trim((string)($d['externalUrl'] ?? ''));
+        $customNote = trim((string)($d['deliveryNote'] ?? ''));
+        $internalNotes = isset($d['internal_notes']) ? (string)$d['internal_notes'] : (string)$ord['internal_notes'];
+
+        if (!in_array($mode, ['upload', 'link'], true)) {
+            $mode = !empty($_FILES['video']['tmp_name']) ? 'upload' : 'link';
+        }
+
+        $deliveryUrl = '';
+        $deliveryFile = '';
+        $deliveryToken = '';
+        $nowTs = time();
+        $expiresTs = $nowTs + 72 * 3600;
+        $deliveredAtIso = gmdate('c', $nowTs);
+        $expiresAtIso = gmdate('c', $expiresTs);
+        $baseUrl = rtrim(get_base_url(), '/');
+
+        if ($mode === 'upload') {
+            if (empty($_FILES['video']['tmp_name']) || !is_uploaded_file($_FILES['video']['tmp_name'])) {
+                $errCode = (int)($_FILES['video']['error'] ?? -1);
+                if ($errCode === UPLOAD_ERR_INI_SIZE || $errCode === UPLOAD_ERR_FORM_SIZE) {
+                    json_response(['error' => 'Video file exceeds server upload limit (' . format_bytes_human(get_effective_upload_limit_bytes()) . '). Use the External Video Link option for larger files.'], 400);
+                }
+                json_response(['error' => 'Please select a video file to upload, or switch to External Video Link.'], 400);
+            }
+            $origName = (string)($_FILES['video']['name'] ?? 'video.mp4');
+            $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+            $allowedExt = ['mp4', 'mov', 'webm', 'm4v'];
+            if (!in_array($ext, $allowedExt, true)) {
+                json_response(['error' => 'Only MP4, MOV, WebM, or M4V video files are supported.'], 400);
+            }
+            if (!is_dir(DELIVERIES_DIR)) {
+                mkdir(DELIVERIES_DIR, 0750, true);
+            }
+            // Remove any previous uploaded video for this order
+            if (!empty($ord['delivery_file'])) {
+                $oldFile = DELIVERIES_DIR . '/' . basename((string)$ord['delivery_file']);
+                if (is_file($oldFile)) @unlink($oldFile);
+            }
+            $deliveryToken = bin2hex(random_bytes(24));
+            $safeOrder = preg_replace('/[^A-Za-z0-9_-]/', '', (string)$ord['order_number']);
+            $deliveryFile = $safeOrder . '-' . substr($deliveryToken, 0, 12) . '.' . $ext;
+            if (!move_uploaded_file($_FILES['video']['tmp_name'], DELIVERIES_DIR . '/' . $deliveryFile)) {
+                json_response(['error' => 'Failed to save uploaded video on server.'], 500);
+            }
+            $deliveryUrl = $baseUrl . '/video-download?token=' . $deliveryToken;
+        } else {
+            if ($externalUrl === '' || !filter_var($externalUrl, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $externalUrl)) {
+                json_response(['error' => 'Please enter a valid video URL starting with https:// or http:// (or upload a video file).'], 400);
+            }
+            $deliveryUrl = $externalUrl;
+        }
+
+        $logLine = '[' . gmdate('Y-m-d H:i') . ' UTC] Delivered via ' . ($mode === 'upload' ? 'uploaded video' : 'external link') . ': ' . $deliveryUrl . ' (72h valid until ' . gmdate('Y-m-d H:i', $expiresTs) . ' UTC)';
+        $nextNotes = trim($internalNotes) !== '' ? (trim($internalNotes) . "\n" . $logLine) : $logLine;
+
+        $pdo->prepare('UPDATE orders SET status = ?, delivery_type = ?, delivery_url = ?, delivery_file = ?, delivery_token = ?, delivery_expires_at = ?, delivered_at = ?, internal_notes = ? WHERE id = ?')
+            ->execute(['delivered', $mode, $deliveryUrl, $deliveryFile, $deliveryToken, $expiresAtIso, $deliveredAtIso, $nextNotes, $orderId]);
+
+        $settings = get_settings();
+        $kids = json_decode((string)$ord['children_json'], true) ?: [];
+        $childNames = implode(', ', array_map(static fn($c) => (string)($c['name'] ?? ''), $kids));
+        $expiresPretty = gmdate('D, j M Y · H:i', $expiresTs) . ' UTC';
+        $replyTo = trim((string)($settings['contact_email'] ?: $settings['mail_admin_email']));
+
+        $msgBody = "Hi {$ord['parent_name']},\n\n"
+            . "Ho! Ho! Ho! Great news — your personalized Santa video for {$childNames} (Order {$ord['order_number']}) is ready!\n\n"
+            . ($customNote !== '' ? "A note from our workshop:\n{$customNote}\n\n" : '')
+            . "Click the button below to watch and download your video:\n{$deliveryUrl}\n\n"
+            . "Warm Christmas wishes,\nThe {$settings['site_name']} Team";
+
+        $mailRes = send_santaroo_mail(
+            (string)$ord['parent_email'],
+            "🎅 Your {$settings['site_name']} Santa Video Is Ready! ({$ord['order_number']})",
+            $msgBody,
+            $replyTo ?: null,
+            [],
+            false,
+            [
+                'badge' => 'Order Delivered',
+                'heading' => "Your Santa Video for {$childNames} Is Ready!",
+                'ctaUrl' => $deliveryUrl,
+                'ctaLabel' => '🎬 Watch & Download Your Santa Video →',
+                'highlightTitle' => '⏰ Important: Video Link Valid for 72 Hours Only',
+                'highlightBox' => "For your family's privacy, this video link is valid for 72 hours (until {$expiresPretty}). Please download and save the video to your device before the 72-hour window ends.",
+            ]
+        );
+
+        $st->execute([$orderId]);
+        json_response([
+            'ok' => true,
+            'order' => $st->fetch(),
+            'deliveryUrl' => $deliveryUrl,
+            'expiresAt' => $expiresAtIso,
+            'email' => $mailRes,
+        ]);
+    }
+
+    // ---- ADMIN SEND CUSTOM EMAIL TO CLIENT (MISSING DETAILS / FOLLOW-UP) ----
+    if (preg_match('#^/api/admin/orders/(\d+)/email$#', $path, $m) && $method === 'POST') {
+        require_admin_api();
+        $orderId = (int)$m[1];
+        $st = $pdo->prepare('SELECT * FROM orders WHERE id = ?');
+        $st->execute([$orderId]);
+        $ord = $st->fetch();
+        if (!$ord) json_response(['error' => 'Order not found.'], 404);
+
+        $d = get_json_input();
+        $subject = trim((string)($d['subject'] ?? ''));
+        $message = trim((string)($d['message'] ?? ''));
+        if ($subject === '' || strlen($message) < 5) {
+            json_response(['error' => 'Please enter a subject and message for the client.'], 400);
+        }
+
+        $settings = get_settings();
+        $replyTo = trim((string)($settings['contact_email'] ?: $settings['mail_admin_email']));
+        $mailRes = send_santaroo_mail(
+            (string)$ord['parent_email'],
+            $subject,
+            $message,
+            $replyTo ?: null,
+            [],
+            true,
+            [
+                'badge' => 'Order ' . $ord['order_number'],
+                'heading' => $subject,
+                'highlightTitle' => 'Need to reply with extra details or photos?',
+                'highlightBox' => $replyTo
+                    ? "Simply reply directly to this email (or write to {$replyTo}) with your order reference {$ord['order_number']}."
+                    : "Please reply with your order reference {$ord['order_number']}.",
+            ]
+        );
+        if (empty($mailRes['sent'])) {
+            json_response(['error' => $mailRes['reason'] ?? 'Could not send email via PHP mail().'], 500);
+        }
+
+        $logLine = '[' . gmdate('Y-m-d H:i') . ' UTC] Emailed client (' . $ord['parent_email'] . ') — Subject: ' . $subject;
+        $nextNotes = trim((string)$ord['internal_notes']) !== '' ? (trim((string)$ord['internal_notes']) . "\n" . $logLine) : $logLine;
+        $pdo->prepare('UPDATE orders SET internal_notes = ? WHERE id = ?')->execute([$nextNotes, $orderId]);
+
+        $st->execute([$orderId]);
+        json_response(['ok' => true, 'order' => $st->fetch(), 'email' => $mailRes]);
     }
 
     if (preg_match('#^/api/admin/orders/(\d+)$#', $path, $m)) {
@@ -344,6 +631,15 @@ function handle_api_request(string $path, string $method): never {
             json_response(['order' => $st->fetch()]);
         }
         if ($method === 'DELETE') {
+            $st = $pdo->prepare('SELECT order_number, delivery_file FROM orders WHERE id = ?');
+            $st->execute([$id]);
+            if ($ord = $st->fetch()) {
+                delete_order_photos_on_disk((string)$ord['order_number']);
+                if (!empty($ord['delivery_file'])) {
+                    $df = DELIVERIES_DIR . '/' . basename((string)$ord['delivery_file']);
+                    if (is_file($df)) @unlink($df);
+                }
+            }
             $pdo->prepare('DELETE FROM orders WHERE id = ?')->execute([$id]);
             json_response(['ok' => true]);
         }

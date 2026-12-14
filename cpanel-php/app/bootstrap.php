@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 define('APP_ROOT', dirname(__DIR__));
 define('DATA_DIR', APP_ROOT . '/data');
+define('ORDER_PHOTOS_DIR', DATA_DIR . '/order_photos');
+define('DELIVERIES_DIR', DATA_DIR . '/deliveries');
 define('UPLOADS_DIR', APP_ROOT . '/uploads');
 define('DB_PATH', DATA_DIR . '/santaroo.sqlite');
 
@@ -221,7 +223,7 @@ function default_content_en(): array {
         'legal_refund' => [
             'title' => 'Refund Policy',
             'lastUpdated' => '2026-12-14',
-            'body' => "[TEMPLATE — review with a lawyer]\n\n1. Personalized Digital Products\nBecause each Santaroo video is custom-made using your child's details, orders enter production shortly after payment confirmation.\n\n2. Cancellations Before Production\nYou may request a full refund before production begins by contacting us with your order reference number.\n\n3. Corrections & Re-Edits\nIf we make a spelling or pronunciation error compared to the details submitted in your order form, we will correct and redeliver your video at no extra charge.\n\n4. After Delivery\nOnce a personalized video has been produced and delivered, refunds are generally unavailable unless the file is defective and cannot be resolved. [TEMPLATE — review with a lawyer for Australian Consumer Law compliance.]",
+            'body' => "1. Personalized Digital Products\nBecause each Santaroo video is custom-made using your child's details, orders enter production shortly after payment confirmation.\n\n2. Cancellations Before Production\nYou may request a full refund before production begins by contacting us with your order reference number.\n\n3. Corrections & Re-Edits\nIf we make a spelling or pronunciation error compared to the details submitted in your order form, we will correct and redeliver your video at no extra charge.\n\n4. After Delivery\nOnce a personalized video has been produced and delivered, refunds are generally unavailable unless the file is defective and cannot be resolved.",
         ],
         'legal_terms' => [
             'title' => 'Terms of Service',
@@ -445,14 +447,55 @@ function init_schema_and_seed(PDO $pdo): void {
         $prods = [
             ['personalized-video', 'Personalized Santa Video', "A warm 2–3 minute HD video greeting from Santa mentioning your children's names, photos, and personal notes.", 'Most Popular', ["Up to 5 children's names included", 'Up to 6 family photos shown by Santa', 'Full HD digital download link via email', 'Keep and replay forever'], 29, 'AUD', 1, 1, 0],
             ['short-reel-video', 'Short Reel Video', 'A snappy 45-second vertical greeting from Santa — ideal for quick Christmas Eve surprises on phone or tablet.', 'Quick Surprise', ['Vertical 9:16 mobile-friendly format', "Includes child's name & one custom note", 'Up to 2 photos featured', 'Fast digital delivery by email'], 15, 'AUD', 1, 0, 1],
-            ['live-santa-call', 'Live Santa Video Call', 'A scheduled 10-minute private video call directly with Santa so your children can chat, ask questions, and share wishes live.', 'Live Experience', ['10-minute private family video session', "Santa prepares your child's details ahead of time", 'Multiple siblings welcome on the same call', 'Flexible scheduling confirmed by email'], 49, 'AUD', 1, 0, 2],
-            ['printable-santa-letter', 'Printable Santa Letter', 'A beautifully illustrated, personalized keepsake letter from Santa delivered as a print-ready high-resolution PDF.', 'Keepsake PDF', ["Custom-written with your child's name & notes", 'Print-ready A4 & US Letter PDF files', 'North Pole seal & festive calligraphy styling', 'Matching Nice List keepsake included'], 9, 'AUD', 1, 0, 3],
+            ['printable-santa-letter', 'Printable Santa Letter', 'A beautifully illustrated, personalized keepsake letter from Santa delivered as a print-ready high-resolution PDF.', 'Keepsake PDF', ["Custom-written with your child's name & notes", 'Print-ready A4 & US Letter PDF files', 'North Pole seal & festive calligraphy styling', 'Matching Nice List keepsake included'], 9, 'AUD', 1, 0, 2],
         ];
         $ps = $pdo->prepare('INSERT INTO products (slug, name, description, badge, features_json, price, currency, visible, featured, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
         foreach ($prods as $p) {
             $p[4] = json_encode($p[4], JSON_UNESCAPED_UNICODE);
             $ps->execute($p);
         }
+    }
+
+    // Safe schema migration: add delivery columns to existing orders tables
+    $orderCols = array_column($pdo->query('PRAGMA table_info(orders)')->fetchAll(), 'name');
+    $addCols = [
+        'delivery_type' => "TEXT NOT NULL DEFAULT ''",
+        'delivery_url' => "TEXT NOT NULL DEFAULT ''",
+        'delivery_file' => "TEXT NOT NULL DEFAULT ''",
+        'delivery_token' => "TEXT NOT NULL DEFAULT ''",
+        'delivery_expires_at' => "TEXT NOT NULL DEFAULT ''",
+        'delivered_at' => "TEXT NOT NULL DEFAULT ''",
+    ];
+    foreach ($addCols as $col => $def) {
+        if (!in_array($col, $orderCols, true)) {
+            $pdo->exec("ALTER TABLE orders ADD COLUMN {$col} {$def}");
+        }
+    }
+
+    // One-time live DB migration: remove Live Santa Video Call package
+    $migStmt = $pdo->prepare('SELECT v FROM kv_meta WHERE k = ?');
+    $migStmt->execute(['migration_v2_remove_live_call']);
+    if (!$migStmt->fetchColumn()) {
+        $pdo->prepare("DELETE FROM products WHERE slug = 'live-santa-call' OR LOWER(name) LIKE '%live santa%call%'")->execute();
+        $pdo->prepare('INSERT INTO kv_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
+            ->execute(['migration_v2_remove_live_call', $now]);
+    }
+
+    // One-time live DB migration: strip "[TEMPLATE — review with a lawyer]" from Refund Policy
+    $migStmt->execute(['migration_v2_clean_refund_policy']);
+    if (!$migStmt->fetchColumn()) {
+        $refRow = $pdo->query("SELECT data_json FROM content_sections WHERE section_key = 'legal_refund'")->fetchColumn();
+        if ($refRow) {
+            $refData = json_decode((string)$refRow, true);
+            if (is_array($refData) && isset($refData['body'])) {
+                $cleaned = preg_replace('/\[TEMPLATE[^\]]*\]\s*/i', '', (string)$refData['body']);
+                $refData['body'] = trim((string)$cleaned);
+                $pdo->prepare("UPDATE content_sections SET data_json = ?, updated_at = ? WHERE section_key = 'legal_refund'")
+                    ->execute([json_encode($refData, JSON_UNESCAPED_UNICODE), $now]);
+            }
+        }
+        $pdo->prepare('INSERT INTO kv_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
+            ->execute(['migration_v2_clean_refund_policy', $now]);
     }
 
     // Seed generic honest FAQs
@@ -628,4 +671,55 @@ function detect_image_mime(string $bytes): ?string {
     if (str_starts_with($bytes, 'GIF8')) return 'image/gif';
     if (substr($bytes, 0, 4) === 'RIFF' && substr($bytes, 8, 4) === 'WEBP') return 'image/webp';
     return null;
+}
+
+function parse_php_size_bytes(string $val): int {
+    $val = trim($val);
+    if ($val === '') return 0;
+    $unit = strtolower(substr($val, -1));
+    $num = (float)$val;
+    return match ($unit) {
+        'g' => (int)($num * 1024 * 1024 * 1024),
+        'm' => (int)($num * 1024 * 1024),
+        'k' => (int)($num * 1024),
+        default => (int)$num,
+    };
+}
+
+function get_effective_upload_limit_bytes(): int {
+    $u = parse_php_size_bytes((string)ini_get('upload_max_filesize'));
+    $p = parse_php_size_bytes((string)ini_get('post_max_size'));
+    if ($u > 0 && $p > 0) return min($u, $p);
+    return max($u, $p, 32 * 1024 * 1024);
+}
+
+function format_bytes_human(int $bytes): string {
+    if ($bytes >= 1024 * 1024 * 1024) return round($bytes / (1024 * 1024 * 1024), 1) . ' GB';
+    if ($bytes >= 1024 * 1024) return round($bytes / (1024 * 1024), 1) . ' MB';
+    if ($bytes >= 1024) return round($bytes / 1024, 1) . ' KB';
+    return $bytes . ' B';
+}
+
+function delete_order_photos_on_disk(string $orderNumber): void {
+    $safe = preg_replace('/[^A-Za-z0-9_-]/', '', $orderNumber);
+    if ($safe === '') return;
+    $dir = ORDER_PHOTOS_DIR . '/' . $safe;
+    if (!is_dir($dir)) return;
+    foreach (glob($dir . '/*') ?: [] as $f) {
+        if (is_file($f)) @unlink($f);
+    }
+    @rmdir($dir);
+}
+
+function cleanup_expired_deliveries(PDO $pdo): void {
+    $rows = $pdo->query("SELECT id, delivery_file, delivery_expires_at FROM orders WHERE delivery_file != '' AND delivery_expires_at != ''")->fetchAll();
+    $now = time();
+    foreach ($rows as $r) {
+        $exp = strtotime((string)$r['delivery_expires_at']);
+        if ($exp !== false && $exp < $now) {
+            $path = DELIVERIES_DIR . '/' . basename((string)$r['delivery_file']);
+            if (is_file($path)) @unlink($path);
+            $pdo->prepare("UPDATE orders SET delivery_file = '' WHERE id = ?")->execute([$r['id']]);
+        }
+    }
 }

@@ -216,6 +216,8 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
         if (search) qs.set('search', search);
         if (status !== 'all') qs.set('status', status);
         const d = await api('/api/admin/orders?' + qs.toString());
+        const uploadMaxLabel = d.uploadMaxLabel || '32 MB';
+        const zipSupported = !!d.zipSupported;
         const csvHref = '/api/admin/orders?format=csv' + (qs.toString() ? '&' + qs.toString() : '');
         root.innerHTML = `
           <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;margin-bottom:18px">
@@ -229,55 +231,393 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
             <a href="${csvHref}" class="btn btn-secondary btn-sm">⬇ Export CSV</a>
           </div>
           <div class="card tbl-wrap"><table>
-            <thead><tr><th>Order #</th><th>Parent</th><th>Package</th><th>Status</th><th>Date</th><th>Action</th></tr></thead>
-            <tbody>${d.orders.length ? d.orders.map(o => `<tr>
-              <td style="font-family:monospace;font-weight:700">${esc(o.order_number)}</td>
-              <td><strong>${esc(o.parent_name)}</strong><div style="font-size:11px;color:var(--ink-muted)">${esc(o.parent_email)}</div></td>
-              <td>${esc(o.product_name)}<div style="font-size:11px;color:var(--ink-muted)">${esc(o.currency)} ${o.price}</div></td>
-              <td><span class="pill">${esc(o.status.replace('_',' '))}</span> ${o.payment_status && o.payment_status!=='unpaid' ? `<span class="pill" style="background:#ECFDF5;color:#166534">${esc(o.payment_status)}</span>` : ''}</td>
-              <td>${new Date(o.created_at).toLocaleDateString()}</td>
-              <td><button type="button" class="btn btn-secondary btn-sm" data-inspect="${o.id}">Inspect</button></td>
-            </tr>`).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--ink-muted);padding:28px">No matching orders.</td></tr>'}</tbody>
+            <thead><tr><th>Order #</th><th>Parent</th><th>Package</th><th>Status</th><th>Date</th><th>Actions</th></tr></thead>
+            <tbody>${d.orders.length ? d.orders.map(o => {
+              const ph = JSON.parse(o.photos_meta_json || '[]').filter(x => x && x.storedName);
+              return `<tr>
+                <td style="font-family:monospace;font-weight:700">${esc(o.order_number)}</td>
+                <td><strong>${esc(o.parent_name)}</strong><div style="font-size:11px;color:var(--ink-muted)">${esc(o.parent_email)}</div></td>
+                <td>
+                  ${esc(o.product_name)}
+                  <div style="font-size:11px;color:var(--ink-muted)">${esc(o.currency)} ${o.price}${ph.length ? ` · 📷 ${ph.length} photo${ph.length>1?'s':''}` : ''}</div>
+                </td>
+                <td>
+                  <span class="pill" style="${o.status==='delivered'?'background:#ECFDF5;color:#166534':''}">${esc(o.status.replace('_',' '))}</span>
+                  ${o.payment_status && o.payment_status!=='unpaid' ? `<span class="pill" style="background:#EFF6FF;color:#1D4ED8">${esc(o.payment_status)}</span>` : ''}
+                </td>
+                <td>${new Date(o.created_at).toLocaleDateString()}</td>
+                <td>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px">
+                    <button type="button" class="btn btn-secondary btn-sm" data-inspect="${o.id}">Inspect</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-deliver="${o.id}" title="Deliver video & send 72h email">🎬 Deliver</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-email-client="${o.id}" title="Email client about missing details or updates">✉ Email Client</button>
+                  </div>
+                </td>
+              </tr>`;
+            }).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--ink-muted);padding:28px">No matching orders.</td></tr>'}</tbody>
           </table></div>
           <div id="order-modal"></div>`;
 
         document.getElementById('o-go').addEventListener('click', () => viewOrders(document.getElementById('o-search').value.trim(), document.getElementById('o-status').value));
-        root.querySelectorAll('[data-inspect]').forEach(btn => btn.addEventListener('click', () => {
-          const o = d.orders.find(x => String(x.id) === btn.getAttribute('data-inspect'));
-          if (!o) return;
-          const kids = JSON.parse(o.children_json || '[]');
-          const photos = JSON.parse(o.photos_meta_json || '[]');
+
+        function openEmailClientModal(o) {
+          const kids = JSON.parse(o.children_json || '[]').map(k => k.name).join(', ');
+          const presets = {
+            photos: {
+              subject: `Quick photo update needed for your Santaroo order (${o.order_number})`,
+              body: `Hi ${o.parent_name},\n\nThank you for your Santaroo order (${o.order_number}) for ${kids || 'your child'}.\n\nTo make sure Santa's video looks amazing, could you please reply to this email with a clearer/brighter photo? Once we receive it, we will finish crafting your video right away.\n\nWarm holiday wishes,\nSantaroo Workshop`
+            },
+            details: {
+              subject: `Quick question about your Santaroo order (${o.order_number})`,
+              body: `Hi ${o.parent_name},\n\nWe are currently preparing your personalized Santa video (${o.order_number}) for ${kids || 'your child'}.\n\nCould you please confirm the following detail (e.g. name pronunciation / extra note) by replying directly to this email?\n\n[Write your question here]\n\nWarm holiday wishes,\nSantaroo Workshop`
+            },
+            custom: {
+              subject: `Update regarding your Santaroo order (${o.order_number})`,
+              body: `Hi ${o.parent_name},\n\n\n\nWarm holiday wishes,\nSantaroo Workshop`
+            }
+          };
           document.getElementById('order-modal').innerHTML = `
-            <div style="position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:55;display:flex;justify-content:flex-end">
-              <div style="width:100%;max-width:520px;height:100dvh;background:var(--surface);display:flex;flex-direction:column;overflow:hidden">
-                <div style="padding:18px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
-                  <strong>${esc(o.order_number)}</strong>
-                  <button type="button" id="m-close" style="width:40px;height:40px;border:0;background:none;font-size:18px;cursor:pointer">✕</button>
+            <div style="position:fixed;inset:0;background:rgba(0,0,0,0.48);z-index:58;display:flex;align-items:center;justify-content:center;padding:16px">
+              <div class="card" style="width:100%;max-width:560px;max-height:92dvh;display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--shadow-lg)">
+                <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+                  <div>
+                    <strong>✉ Email Client — ${esc(o.order_number)}</strong>
+                    <div style="font-size:12px;color:var(--ink-muted)">To: ${esc(o.parent_name)} &lt;${esc(o.parent_email)}&gt;</div>
+                  </div>
+                  <button type="button" id="em-close" style="width:36px;height:36px;border:0;background:none;font-size:18px;cursor:pointer">✕</button>
                 </div>
-                <div style="padding:20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:16px;font-size:13px">
-                  <div><strong>Parent:</strong> ${esc(o.parent_name)} (${esc(o.parent_email)})<br/><strong>Package:</strong> ${esc(o.product_name)} (${esc(o.currency)} ${o.price})</div>
-                  <div><strong>Children:</strong><ul>${kids.map(k => `<li>${esc(k.name)}${k.age ? ' (age '+esc(k.age)+')' : ''}${k.note ? ' — '+esc(k.note) : ''}</li>`).join('')}</ul></div>
-                  ${o.special_message ? `<div><strong>Instructions:</strong><p style="margin-top:4px">${esc(o.special_message)}</p></div>` : ''}
-                  <div class="alert alert-ok" style="margin:0">Zero-Storage Privacy Mode: ${photos.length} photo(s) forwarded directly via email (not saved on server).</div>
-                  <div><label class="label">Status</label><select id="m-status" class="select">${['new','in_production','delivered','refunded'].map(s => `<option value="${s}" ${s===o.status?'selected':''}>${s.replace('_',' ')}</option>`).join('')}</select></div>
-                  <div><label class="label">Internal Notes</label><textarea id="m-notes" class="textarea" rows="3">${esc(o.internal_notes)}</textarea></div>
+                <div style="padding:18px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:12px">
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+                    <span style="font-size:11px;font-weight:700;color:var(--ink-muted);text-transform:uppercase">Quick templates:</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-preset="photos">Request clearer photos</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-preset="details">Missing details</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-preset="custom">Blank</button>
+                  </div>
+                  <div>
+                    <label class="label" for="em-sub">Subject *</label>
+                    <input id="em-sub" class="input" value="${esc(presets.details.subject)}" />
+                  </div>
+                  <div>
+                    <label class="label" for="em-msg">Message *</label>
+                    <textarea id="em-msg" class="textarea" rows="8">${esc(presets.details.body)}</textarea>
+                  </div>
+                  <p style="font-size:11.5px;color:var(--ink-muted)">Sent with the Santaroo logo from noreply@santaroo.com.au (Reply-To set to your contact email) and logged in internal notes.</p>
                 </div>
-                <div style="padding:16px 20px;border-top:1px solid var(--border);display:flex;justify-content:space-between">
-                  <button type="button" id="m-del" class="btn btn-sm" style="color:#B91C1C;background:none">Delete order</button>
-                  <button type="button" id="m-save" class="btn btn-primary btn-sm">Save changes</button>
+                <div style="padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px">
+                  <button type="button" id="em-cancel" class="btn btn-secondary btn-sm">Cancel</button>
+                  <button type="button" id="em-send" class="btn btn-primary btn-sm">✉ Send Email to Client</button>
                 </div>
               </div>
             </div>`;
+          const closeEm = () => { document.getElementById('order-modal').innerHTML = ''; };
+          document.getElementById('em-close').onclick = closeEm;
+          document.getElementById('em-cancel').onclick = closeEm;
+          document.querySelectorAll('[data-preset]').forEach(pb => pb.addEventListener('click', () => {
+            const p = presets[pb.getAttribute('data-preset')];
+            if (!p) return;
+            document.getElementById('em-sub').value = p.subject;
+            document.getElementById('em-msg').value = p.body;
+          }));
+          document.getElementById('em-send').onclick = async function () {
+            const btn = this;
+            btn.disabled = true; btn.textContent = 'Sending...';
+            try {
+              await api('/api/admin/orders/' + o.id + '/email', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  subject: document.getElementById('em-sub').value.trim(),
+                  message: document.getElementById('em-msg').value.trim(),
+                }),
+              });
+              toast('Email sent to ' + o.parent_email);
+              closeEm();
+              viewOrders(search, status);
+            } catch (err) {
+              toast(err.message, true);
+              btn.disabled = false; btn.textContent = '✉ Send Email to Client';
+            }
+          };
+        }
+
+        function openOrderDrawer(o, focusDeliver = false) {
+          const kids = JSON.parse(o.children_json || '[]');
+          const photos = JSON.parse(o.photos_meta_json || '[]');
+          const downloadablePhotos = photos.filter(p => p && p.storedName);
+          const initStatus = focusDeliver ? 'delivered' : o.status;
+          const initMode = o.delivery_type === 'upload' ? 'upload' : 'link';
+
+          document.getElementById('order-modal').innerHTML = `
+            <div style="position:fixed;inset:0;background:rgba(0,0,0,0.48);z-index:55;display:flex;justify-content:flex-end">
+              <div style="width:100%;max-width:580px;height:100dvh;background:var(--surface);display:flex;flex-direction:column;overflow:hidden">
+                <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px">
+                  <div>
+                    <strong style="font-family:monospace;font-size:15px">${esc(o.order_number)}</strong>
+                    <div style="font-size:12px;color:var(--ink-muted)">${esc(o.parent_name)} · ${esc(o.parent_email)}</div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <button type="button" id="m-email-client" class="btn btn-secondary btn-sm">✉ Email Client</button>
+                    <button type="button" id="m-close" style="width:36px;height:36px;border:0;background:none;font-size:18px;cursor:pointer">✕</button>
+                  </div>
+                </div>
+                <div style="padding:20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:16px;font-size:13px">
+                  <div class="card" style="padding:14px;background:var(--bg)">
+                    <div><strong>Package:</strong> ${esc(o.product_name)} (${esc(o.currency)} ${o.price})</div>
+                    <div style="margin-top:6px"><strong>Children:</strong><ul style="margin:4px 0 0 18px;padding:0">${kids.map(k => `<li>${esc(k.name)}${k.age ? ' (age '+esc(k.age)+')' : ''}${k.note ? ' — '+esc(k.note) : ''}</li>`).join('')}</ul></div>
+                    ${o.special_message ? `<div style="margin-top:8px"><strong>Instructions:</strong><p style="margin-top:4px;white-space:pre-line">${esc(o.special_message)}</p></div>` : ''}
+                  </div>
+
+                  <!-- Private Uploaded Photos (Admin Downloadable) -->
+                  <div class="card" style="padding:14px">
+                    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+                      <strong>📷 Uploaded Family Photos (${downloadablePhotos.length})</strong>
+                      ${downloadablePhotos.length ? `
+                        <div style="display:flex;gap:6px;flex-wrap:wrap">
+                          ${zipSupported ? `<a href="/api/admin/orders/${o.id}/photos-zip" class="btn btn-primary btn-sm">⬇ Download All (.zip)</a>` : ''}
+                          <button type="button" id="m-del-photos" class="btn btn-secondary btn-sm" style="color:#B91C1C">🗑 Delete Photos</button>
+                        </div>
+                      ` : ''}
+                    </div>
+                    ${downloadablePhotos.length ? `
+                      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px">
+                        ${photos.map((p, idx) => p && p.storedName ? `
+                          <div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg)">
+                            <a href="/api/admin/orders/${o.id}/photos/${idx}" target="_blank" rel="noopener">
+                              <img src="/api/admin/orders/${o.id}/photos/${idx}" alt="${esc(p.originalName)}" style="width:100%;aspect-ratio:1/1;object-fit:cover" />
+                            </a>
+                            <div style="padding:8px;display:flex;flex-direction:column;gap:6px">
+                              <div style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(p.originalName)}">${esc(p.originalName)}</div>
+                              <a href="/api/admin/orders/${o.id}/photos/${idx}?download=1" class="btn btn-secondary btn-sm" style="padding:5px 8px;font-size:11px;width:100%">⬇ Download</a>
+                            </div>
+                          </div>
+                        ` : '').join('')}
+                      </div>
+                    ` : `<p style="font-size:12px;color:var(--ink-muted)">${photos.length ? 'Photos for this order were already removed from the server.' : 'No photos were attached to this order.'}</p>`}
+                  </div>
+
+                  <!-- Status Selector -->
+                  <div>
+                    <label class="label" for="m-status">Order Status</label>
+                    <select id="m-status" class="select">
+                      ${['new','in_production','delivered','refunded'].map(s => `<option value="${s}" ${s===initStatus?'selected':''}>${s.replace('_',' ')}</option>`).join('')}
+                    </select>
+                  </div>
+
+                  <!-- Video Delivery Panel (shown when Delivered is selected) -->
+                  <div id="m-deliver-box" class="card" ${initStatus === 'delivered' ? '' : 'hidden'} style="padding:16px;background:#FFFDF7;border:2px solid #FCA100">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+                      <strong style="color:#9A1B1E">🎬 Deliver Santa Video (72-Hour Validity Email)</strong>
+                    </div>
+
+                    ${o.delivery_url ? `
+                      <div class="alert alert-ok" style="margin-bottom:12px;font-size:12px">
+                        <strong>Previously delivered (${esc(o.delivery_type || 'link')}):</strong><br/>
+                        <a href="${esc(o.delivery_url)}" target="_blank" style="text-decoration:underline;word-break:break-all">${esc(o.delivery_url)}</a>
+                        ${o.delivery_expires_at ? `<div style="margin-top:4px">72h expiry: ${new Date(o.delivery_expires_at).toLocaleString()}</div>` : ''}
+                      </div>
+                    ` : ''}
+
+                    <p style="font-size:12px;color:var(--ink-muted);margin-bottom:12px">
+                      Choose <strong>either</strong> Option 1 (upload video directly) <strong>or</strong> Option 2 (paste an external link). Saving will email the client with the Santaroo logo, video link, and a <strong>72-hour validity notice</strong>.
+                    </p>
+
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">
+                      <label style="display:flex;align-items:center;gap:8px;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer;background:#fff" id="lbl-mode-upload">
+                        <input type="radio" name="m-deliv-mode" value="upload" ${initMode === 'upload' ? 'checked' : ''} />
+                        <span><strong>Upload Video</strong></span>
+                      </label>
+                      <label style="display:flex;align-items:center;gap:8px;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer;background:#fff" id="lbl-mode-link">
+                        <input type="radio" name="m-deliv-mode" value="link" ${initMode !== 'upload' ? 'checked' : ''} />
+                        <span><strong>External Link</strong></span>
+                      </label>
+                    </div>
+
+                    <div id="m-pane-upload" ${initMode === 'upload' ? '' : 'hidden'} style="display:flex;flex-direction:column;gap:8px">
+                      <label class="label" for="m-video-file">Select video file (MP4, MOV, WebM) *</label>
+                      <input id="m-video-file" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" class="input" style="padding:8px" />
+                      <div style="font-size:11.5px;color:var(--ink-muted)">Server upload limit: <strong>${esc(uploadMaxLabel)}</strong>. Video auto-expires after 72 hours. For larger files, use External Link.</div>
+                      <div id="m-upload-prog-wrap" hidden style="margin-top:4px">
+                        <div style="height:8px;background:#E7DFD3;border-radius:999px;overflow:hidden"><div id="m-upload-prog" style="height:100%;width:0%;background:var(--accent);transition:width 0.15s"></div></div>
+                        <div id="m-upload-pct" style="font-size:11px;color:var(--ink-muted);margin-top:4px">Uploading... 0%</div>
+                      </div>
+                    </div>
+
+                    <div id="m-pane-link" ${initMode !== 'upload' ? '' : 'hidden'} style="display:flex;flex-direction:column;gap:8px">
+                      <label class="label" for="m-video-url">External Video Link (Google Drive / Dropbox / Vimeo / etc.) *</label>
+                      <input id="m-video-url" type="url" class="input" value="${esc(o.delivery_type === 'link' ? o.delivery_url : '')}" placeholder="https://drive.google.com/file/d/..." />
+                      <div style="font-size:11.5px;color:var(--ink-muted)">The delivery email will include this link and clearly notify the parent that it is valid for 72 hours.</div>
+                    </div>
+
+                    <div style="margin-top:12px">
+                      <label class="label" for="m-deliv-note">Optional personal note in delivery email</label>
+                      <textarea id="m-deliv-note" class="textarea" rows="2" placeholder="e.g. Hope your family loves Santa's special surprise!"></textarea>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="label" for="m-notes">Internal Notes</label>
+                    <textarea id="m-notes" class="textarea" rows="3">${esc(o.internal_notes)}</textarea>
+                  </div>
+                </div>
+                <div style="padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px">
+                  <button type="button" id="m-del" class="btn btn-sm" style="color:#B91C1C;background:none">Delete order</button>
+                  <button type="button" id="m-save" class="btn btn-primary btn-sm">${initStatus === 'delivered' ? '🎬 Mark Delivered & Send 72h Email' : 'Save changes'}</button>
+                </div>
+              </div>
+            </div>`;
+
+          const statusEl = document.getElementById('m-status');
+          const delivBox = document.getElementById('m-deliver-box');
+          const saveBtn = document.getElementById('m-save');
+          const paneUpload = document.getElementById('m-pane-upload');
+          const paneLink = document.getElementById('m-pane-link');
+
+          function syncDeliveryUI() {
+            const isDeliv = statusEl.value === 'delivered';
+            delivBox.hidden = !isDeliv;
+            saveBtn.textContent = isDeliv ? '🎬 Mark Delivered & Send 72h Email' : 'Save changes';
+            const mode = (document.querySelector('input[name="m-deliv-mode"]:checked') || {}).value || 'link';
+            paneUpload.hidden = mode !== 'upload';
+            paneLink.hidden = mode !== 'link';
+            document.getElementById('lbl-mode-upload').style.borderColor = mode === 'upload' ? 'var(--accent)' : 'var(--border)';
+            document.getElementById('lbl-mode-link').style.borderColor = mode === 'link' ? 'var(--accent)' : 'var(--border)';
+          }
+          statusEl.addEventListener('change', syncDeliveryUI);
+          document.querySelectorAll('input[name="m-deliv-mode"]').forEach(r => r.addEventListener('change', syncDeliveryUI));
+          syncDeliveryUI();
+
           document.getElementById('m-close').onclick = () => { document.getElementById('order-modal').innerHTML = ''; };
-          document.getElementById('m-save').onclick = async () => {
-            await api('/api/admin/orders/' + o.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: document.getElementById('m-status').value, internal_notes: document.getElementById('m-notes').value }) });
-            toast('Order updated'); viewOrders(search, status);
+          document.getElementById('m-email-client').onclick = () => openEmailClientModal(o);
+
+          const delPhotosBtn = document.getElementById('m-del-photos');
+          if (delPhotosBtn) {
+            delPhotosBtn.onclick = async () => {
+              if (!confirm('Permanently delete uploaded photos for this order from the server?')) return;
+              await api('/api/admin/orders/' + o.id + '/photos', { method: 'DELETE' });
+              toast('Order photos deleted from server');
+              viewOrders(search, status);
+            };
+          }
+
+          saveBtn.onclick = async () => {
+            const nextStatus = statusEl.value;
+            const notesVal = document.getElementById('m-notes').value;
+
+            if (nextStatus === 'delivered') {
+              const mode = (document.querySelector('input[name="m-deliv-mode"]:checked') || {}).value || 'link';
+              const delivNote = document.getElementById('m-deliv-note').value.trim();
+
+              if (mode === 'upload') {
+                const fileInput = document.getElementById('m-video-file');
+                const file = fileInput.files && fileInput.files[0];
+                if (!file) {
+                  toast('Please select a video file to upload, or switch to External Link.', true);
+                  return;
+                }
+                saveBtn.disabled = true;
+                saveBtn.textContent = 'Uploading & sending email...';
+                const progWrap = document.getElementById('m-upload-prog-wrap');
+                const progBar = document.getElementById('m-upload-prog');
+                const progPct = document.getElementById('m-upload-pct');
+                progWrap.hidden = false;
+
+                try {
+                  const fd = new FormData();
+                  fd.append('deliveryMode', 'upload');
+                  fd.append('video', file);
+                  fd.append('deliveryNote', delivNote);
+                  fd.append('internal_notes', notesVal);
+
+                  const respData = await new Promise((resolve, reject) => {
+                    const xhr = new XMLHttpRequest();
+                    xhr.open('POST', '/api/admin/orders/' + o.id + '/deliver');
+                    xhr.setRequestHeader('X-CSRF-Token', CSRF);
+                    xhr.upload.onprogress = (ev) => {
+                      if (ev.lengthComputable) {
+                        const pct = Math.round((ev.loaded / ev.total) * 100);
+                        progBar.style.width = pct + '%';
+                        progPct.textContent = 'Uploading... ' + pct + '%';
+                      }
+                    };
+                    xhr.onload = () => {
+                      let parsed = {};
+                      try { parsed = JSON.parse(xhr.responseText || '{}'); } catch (_) {}
+                      if (xhr.status >= 200 && xhr.status < 300) resolve(parsed);
+                      else reject(new Error(parsed.error || ('Upload failed (HTTP ' + xhr.status + ')')));
+                    };
+                    xhr.onerror = () => reject(new Error('Network error while uploading video.'));
+                    xhr.send(fd);
+                  });
+                  toast(respData.email && respData.email.sent
+                    ? 'Video uploaded, order marked Delivered & 72h email sent!'
+                    : 'Video uploaded & marked Delivered (check mail settings if email skipped).');
+                  viewOrders(search, status);
+                } catch (err) {
+                  toast(err.message, true);
+                  saveBtn.disabled = false;
+                  saveBtn.textContent = '🎬 Mark Delivered & Send 72h Email';
+                }
+                return;
+              } else {
+                const extUrl = document.getElementById('m-video-url').value.trim();
+                if (!extUrl) {
+                  toast('Please enter the external video URL (or switch to Upload Video).', true);
+                  return;
+                }
+                saveBtn.disabled = true;
+                saveBtn.textContent = 'Delivering & emailing...';
+                try {
+                  const respData = await api('/api/admin/orders/' + o.id + '/deliver', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      deliveryMode: 'link',
+                      externalUrl: extUrl,
+                      deliveryNote: delivNote,
+                      internal_notes: notesVal,
+                    }),
+                  });
+                  toast(respData.email && respData.email.sent
+                    ? 'Order marked Delivered & 72h video email sent!'
+                    : 'Order marked Delivered (check mail settings if email skipped).');
+                  viewOrders(search, status);
+                } catch (err) {
+                  toast(err.message, true);
+                  saveBtn.disabled = false;
+                  saveBtn.textContent = '🎬 Mark Delivered & Send 72h Email';
+                }
+                return;
+              }
+            }
+
+            await api('/api/admin/orders/' + o.id, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status: nextStatus, internal_notes: notesVal }),
+            });
+            toast('Order updated');
+            viewOrders(search, status);
           };
+
           document.getElementById('m-del').onclick = async () => {
-            if (!confirm('Delete this order permanently?')) return;
+            if (!confirm('Delete this order permanently (including any stored photos/video)?')) return;
             await api('/api/admin/orders/' + o.id, { method: 'DELETE' });
-            toast('Order deleted'); viewOrders(search, status);
+            toast('Order deleted');
+            viewOrders(search, status);
           };
+        }
+
+        root.querySelectorAll('[data-inspect]').forEach(btn => btn.addEventListener('click', () => {
+          const o = d.orders.find(x => String(x.id) === btn.getAttribute('data-inspect'));
+          if (o) openOrderDrawer(o, false);
+        }));
+        root.querySelectorAll('[data-deliver]').forEach(btn => btn.addEventListener('click', () => {
+          const o = d.orders.find(x => String(x.id) === btn.getAttribute('data-deliver'));
+          if (o) openOrderDrawer(o, true);
+        }));
+        root.querySelectorAll('[data-email-client]').forEach(btn => btn.addEventListener('click', () => {
+          const o = d.orders.find(x => String(x.id) === btn.getAttribute('data-email-client'));
+          if (o) openEmailClientModal(o);
         }));
       }
 
