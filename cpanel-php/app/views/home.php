@@ -314,8 +314,8 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
             <a href="/certificate" style="font-size:14px;font-weight:600;text-decoration:underline"><?= h($content['finalCta']['secondaryText']) ?></a>
           </div>
         </div>
-        <div style="max-width:380px;margin:0 auto">
-          <img src="/images/cta-sleigh-real.webp" width="840" height="472" alt="Santa waving from his sleigh pulled by reindeer beneath the full moon and Northern Lights outside his North Pole cottage" loading="lazy" decoding="async" style="border-radius:16px;box-shadow:0 18px 40px rgba(0,0,0,0.38);border:2px solid rgba(255,255,255,0.28)" />
+        <div style="width:100%;max-width:420px;margin:0 auto">
+          <img src="/images/cta-sleigh-real.webp" alt="Santa waving from his sleigh pulled by reindeer beneath the full moon and Northern Lights outside his North Pole cottage" loading="lazy" decoding="async" style="width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;display:block;border-radius:16px;box-shadow:0 18px 40px rgba(0,0,0,0.38);border:2px solid rgba(255,255,255,0.28)" />
         </div>
       </div>
     </div>
