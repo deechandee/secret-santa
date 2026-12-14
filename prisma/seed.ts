@@ -39,23 +39,23 @@ async function main() {
     );
   }
 
-  // 1. Seed initial admin user
-  const existingAdmin = await prisma.adminUser.findUnique({
+  // 1. Seed or sync admin user from env vars (ADMIN_EMAIL + ADMIN_PASSWORD)
+  const passwordHash = await bcrypt.hash(adminPassword, 12);
+  await prisma.adminUser.upsert({
     where: { email: adminEmail },
+    update: { passwordHash },
+    create: {
+      email: adminEmail,
+      passwordHash,
+    },
   });
-
-  if (!existingAdmin) {
-    const passwordHash = await bcrypt.hash(adminPassword, 12);
-    await prisma.adminUser.create({
-      data: {
-        email: adminEmail,
-        passwordHash,
-      },
+  // Remove old placeholder demo admin if replaced by a new ADMIN_EMAIL
+  if (adminEmail !== "admin@secretsanta.local") {
+    await prisma.adminUser.deleteMany({
+      where: { email: "admin@secretsanta.local" },
     });
-    console.log(`Created admin user: ${adminEmail}`);
-  } else {
-    console.log(`Admin user already exists: ${adminEmail}`);
   }
+  console.log(`Synced admin user: ${adminEmail}`);
 
   // 2. Seed default language (English; additional languages can be added anytime in Admin)
   await prisma.language.upsert({

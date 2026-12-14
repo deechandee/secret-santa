@@ -12,13 +12,16 @@ if (file_exists(APP_ROOT . '/config.php')) {
 }
 
 if (!defined('SANTAROO_ADMIN_EMAIL')) {
-    define('SANTAROO_ADMIN_EMAIL', getenv('ADMIN_EMAIL') ?: 'admin@santaroo.com.au');
+    define('SANTAROO_ADMIN_EMAIL', getenv('ADMIN_EMAIL') ?: 'noreply@santaroo.com.au');
+}
+if (!defined('SANTAROO_ADMIN_USERNAME')) {
+    define('SANTAROO_ADMIN_USERNAME', getenv('ADMIN_USERNAME') ?: 'admin');
 }
 if (!defined('SANTAROO_ADMIN_PASSWORD')) {
-    define('SANTAROO_ADMIN_PASSWORD', getenv('ADMIN_PASSWORD') ?: 'SecretSanta!2026');
+    define('SANTAROO_ADMIN_PASSWORD', getenv('ADMIN_PASSWORD') ?: '');
 }
 if (!defined('SANTAROO_APP_SECRET')) {
-    define('SANTAROO_APP_SECRET', getenv('SESSION_SECRET') ?: 'santaroo-cpanel-secret-key-change-me-2026-x9k2');
+    define('SANTAROO_APP_SECRET', getenv('SESSION_SECRET') ?: hash('sha256', __DIR__ . php_uname()));
 }
 
 function get_base_url(): string {
@@ -380,19 +383,45 @@ function init_schema_and_seed(PDO $pdo): void {
             snapshot_json TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS kv_meta (
+            k TEXT PRIMARY KEY,
+            v TEXT NOT NULL
+        );
     ");
 
     $now = gmdate('c');
 
-    // Seed initial admin user if table is empty
-    $adminCount = (int)$pdo->query('SELECT COUNT(*) FROM admin_users')->fetchColumn();
-    if ($adminCount === 0) {
-        $stmt = $pdo->prepare('INSERT INTO admin_users (email, password_hash, created_at) VALUES (?, ?, ?)');
-        $stmt->execute([
-            strtolower(trim(SANTAROO_ADMIN_EMAIL)),
-            password_hash(SANTAROO_ADMIN_PASSWORD, PASSWORD_BCRYPT, ['cost' => 12]),
-            $now,
-        ]);
+    // Sync admin user from config.php / env (cached via HMAC fingerprint in kv_meta so normal requests have zero bcrypt overhead)
+    $configuredEmail = strtolower(trim((string)SANTAROO_ADMIN_EMAIL));
+    $configuredPass  = (string)SANTAROO_ADMIN_PASSWORD;
+    if ($configuredEmail !== '' && $configuredPass !== '') {
+        $fingerprint = hash_hmac('sha256', $configuredEmail . "\0" . $configuredPass, SANTAROO_APP_SECRET);
+        $metaStmt = $pdo->prepare('SELECT v FROM kv_meta WHERE k = ?');
+        $metaStmt->execute(['admin_sync_hash']);
+        $currentSync = (string)($metaStmt->fetchColumn() ?: '');
+        $adminCount = (int)$pdo->query('SELECT COUNT(*) FROM admin_users')->fetchColumn();
+
+        if ($adminCount === 0 || !hash_equals($currentSync, $fingerprint)) {
+            $hash = password_hash($configuredPass, PASSWORD_BCRYPT, ['cost' => 12]);
+            $existing = $pdo->prepare('SELECT id FROM admin_users WHERE email = ?');
+            $existing->execute([$configuredEmail]);
+            if ($existing->fetchColumn()) {
+                $pdo->prepare('UPDATE admin_users SET password_hash = ? WHERE email = ?')
+                    ->execute([$hash, $configuredEmail]);
+            } else {
+                $pdo->prepare('INSERT INTO admin_users (email, password_hash, created_at) VALUES (?, ?, ?)')
+                    ->execute([$configuredEmail, $hash, $now]);
+            }
+            if ($configuredEmail !== 'admin@santaroo.com.au') {
+                $pdo->prepare('DELETE FROM admin_users WHERE email = ?')->execute(['admin@santaroo.com.au']);
+            }
+            if ($configuredEmail !== 'admin@secretsanta.local') {
+                $pdo->prepare('DELETE FROM admin_users WHERE email = ?')->execute(['admin@secretsanta.local']);
+            }
+            $pdo->exec('DELETE FROM admin_sessions');
+            $pdo->prepare('INSERT INTO kv_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
+                ->execute(['admin_sync_hash', $fingerprint]);
+        }
     }
 
     // Seed settings

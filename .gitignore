@@ -33,11 +33,13 @@ prisma/*.db-journal
 prisma/*.db-shm
 prisma/*.db-wal
 
-# Uploaded files
+# Uploaded files & private cPanel config
 /storage/uploads/
+/cpanel-php/config.php
 /cpanel-php/data/*.sqlite*
 /cpanel-php/uploads/*
 /santaroo-cpanel.zip
+/santaroo-admin-update.zip
 
 # TypeScript
 *.tsbuildinfo

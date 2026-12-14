@@ -11,7 +11,7 @@ import {
 } from "@/lib/auth";
 
 const LoginSchema = z.object({
-  email: z.string().trim().email(),
+  email: z.string().trim().min(1),
   password: z.string().min(1),
 });
 
@@ -26,7 +26,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const email = parsed.data.email.toLowerCase();
+    const rawInput = parsed.data.email.toLowerCase();
+    const configuredEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || "";
+    const email = rawInput === "admin" && configuredEmail ? configuredEmail : rawInput;
     const ip = getClientIp(request);
 
     const rate = await checkLoginRateLimit(ip, email);

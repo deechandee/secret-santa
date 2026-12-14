@@ -70,16 +70,16 @@ export function AdminLoginForm({
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
             <label htmlFor="admin-email" className="block text-xs font-medium text-ink">
-              Email address
+              Username or Email
             </label>
             <input
               id="admin-email"
-              type="email"
+              type="text"
               autoComplete="username"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@example.com"
+              placeholder="admin or noreply@santaroo.com.au"
               className="input-field mt-1.5"
             />
           </div>

@@ -66,7 +66,7 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
       </div>
       <div id="login-err" class="alert alert-err" hidden style="margin-top:18px"></div>
       <form id="login-form" style="margin-top:20px;display:flex;flex-direction:column;gap:14px">
-        <div><label class="label" for="lg-email">Email</label><input id="lg-email" class="input" type="email" required autocomplete="username" /></div>
+        <div><label class="label" for="lg-email">Username or Email</label><input id="lg-email" class="input" type="text" required autocomplete="username" placeholder="admin or noreply@santaroo.com.au" /></div>
         <div><label class="label" for="lg-pass">Password</label><input id="lg-pass" class="input" type="password" required autocomplete="current-password" /></div>
         <button type="submit" class="btn btn-primary btn-full" style="margin-top:6px">🔒 Sign in</button>
       </form>

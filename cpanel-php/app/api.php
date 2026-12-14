@@ -209,7 +209,10 @@ function handle_api_request(string $path, string $method): never {
     // ---- ADMIN AUTH: POST /api/admin/login ----
     if ($path === '/api/admin/login' && $method === 'POST') {
         $d = get_json_input();
-        $email = strtolower(trim((string)($d['email'] ?? '')));
+        $rawIdentifier = strtolower(trim((string)($d['email'] ?? $d['username'] ?? '')));
+        $email = ($rawIdentifier === strtolower(trim((string)SANTAROO_ADMIN_USERNAME)))
+            ? strtolower(trim((string)SANTAROO_ADMIN_EMAIL))
+            : $rawIdentifier;
         $password = (string)($d['password'] ?? '');
         $ip = get_client_ip();
 
