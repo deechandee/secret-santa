@@ -419,6 +419,7 @@ function init_schema_and_seed(PDO $pdo): void {
                 $pdo->prepare('DELETE FROM admin_users WHERE email = ?')->execute(['admin@secretsanta.local']);
             }
             $pdo->exec('DELETE FROM admin_sessions');
+            $pdo->exec('DELETE FROM login_attempts');
             $pdo->prepare('INSERT INTO kv_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
                 ->execute(['admin_sync_hash', $fingerprint]);
         }
