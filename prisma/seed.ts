@@ -88,7 +88,10 @@ async function main() {
       countdownDeadline: defaultDeadline.toISOString(),
       announcementEnabled: true,
       sampleVideoUrl: "",
-      contactEmail: "hello@santaroo.com",
+      contactEmail: "hello@santaroo.com.au",
+      mailFromName: "Santaroo",
+      mailFromEmail: "noreply@santaroo.com.au",
+      mailAdminEmail: "hello@santaroo.com.au",
       contactPhone: "",
       contactAddress: "",
       socialInstagram: "",
@@ -124,6 +127,55 @@ async function main() {
       }
     }
     console.log("Upgraded existing site settings & content translations to Santaroo brand.");
+  }
+
+  // Ensure sender email default is set to noreply@santaroo.com.au and privacy copy is synced
+  if (!settings.mailFromEmail || settings.mailFromEmail === "noreply@santaroo.com") {
+    await prisma.siteSetting.update({
+      where: { id: "singleton" },
+      data: {
+        mailFromEmail: "noreply@santaroo.com.au",
+        mailFromName: settings.mailFromName || "Santaroo",
+        mailAdminEmail:
+          settings.mailAdminEmail || settings.contactEmail || "hello@santaroo.com.au",
+      },
+    });
+  }
+
+  // Sync FAQ #3 and privacy helper text for zero-server-storage guarantee if still on old text
+  const allFaqs = await prisma.faqItem.findMany();
+  for (const faq of allFaqs) {
+    if (faq.translationsJson.includes("stored in private, access-restricted storage")) {
+      await prisma.faqItem.update({
+        where: { id: faq.id },
+        data: {
+          translationsJson: JSON.stringify(DEFAULT_FAQS[2].translations),
+        },
+      });
+    }
+  }
+  const enUi = await prisma.contentTranslation.findUnique({
+    where: { langCode_sectionKey: { langCode: "en", sectionKey: "ui" } },
+  });
+  if (enUi && enUi.dataJson.includes("Stored privately for your video only.")) {
+    await prisma.contentTranslation.update({
+      where: { id: enUi.id },
+      data: {
+        dataJson: enUi.dataJson.replace(
+          "Stored privately for your video only.",
+          "Never saved on our servers and never publicly disclosed — not even as testimonials."
+        ),
+      },
+    });
+  }
+  const enPrivacy = await prisma.contentTranslation.findUnique({
+    where: { langCode_sectionKey: { langCode: "en", sectionKey: "legal_privacy" } },
+  });
+  if (enPrivacy && enPrivacy.dataJson.includes("3. Children's Privacy & Photo Handling")) {
+    await prisma.contentTranslation.update({
+      where: { id: enPrivacy.id },
+      data: { dataJson: JSON.stringify(DEFAULT_EN_CONTENT.legal_privacy) },
+    });
   }
 
   // 4. Seed default English content bundle

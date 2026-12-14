@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Check, Play, Star } from "lucide-react";
+import { ArrowRight, Check, EyeOff, Play, ServerOff, ShieldCheck, Star } from "lucide-react";
 import { CountdownTimer } from "@/components/CountdownTimer";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { Reveal } from "@/components/Reveal";
@@ -150,7 +150,7 @@ export default async function HomePage({
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EA] px-3 py-1 text-[#102C19]">
                 <span className="h-2 w-2 rounded-full bg-[#257A05]" aria-hidden="true" />
-                Private family photos
+                Photos never saved on servers
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8F4FB] px-3 py-1 text-[#0E5E80]">
                 <span className="h-2 w-2 rounded-full bg-[#1485B4]" aria-hidden="true" />
@@ -411,6 +411,78 @@ export default async function HomePage({
             placeholderNote={bundle.sample.placeholderNote}
             caption={bundle.hero.sampleCaption}
           />
+        </Reveal>
+      </section>
+
+      {/* 5B. FAMILY PRIVACY GUARANTEE — Zero Public Disclosure & Zero Server Storage */}
+      <section
+        id="privacy-guarantee"
+        aria-labelledby="privacy-guarantee-heading"
+        className="mx-auto max-w-6xl px-4 pb-8 pt-2 sm:px-6"
+      >
+        <Reveal>
+          <div className="overflow-hidden rounded-card border-2 border-[#257A05]/25 bg-gradient-to-br from-[#F1FAF4] via-[#FFFFFF] to-[#FFF9EB] shadow-card">
+            <div
+              className="h-1.5 w-full bg-gradient-to-r from-[#102C19] via-[#257A05] to-[#FCA100]"
+              aria-hidden="true"
+            />
+            <div className="p-7 sm:p-10">
+              <div className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EA] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[#102C19]">
+                    <ShieldCheck className="h-4 w-4 text-[#257A05]" aria-hidden="true" />
+                    <span>100% Family Privacy Guarantee</span>
+                  </span>
+                  <h2
+                    id="privacy-guarantee-heading"
+                    className="mt-3 font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl"
+                  >
+                    Your child&apos;s photos and videos stay strictly private — always.
+                  </h2>
+                </div>
+                <img
+                  src="/brand/santaroo-icon.svg"
+                  alt=""
+                  aria-hidden="true"
+                  className="hidden h-14 w-auto shrink-0 md:block"
+                />
+              </div>
+
+              <div className="mt-6 grid gap-4 md:grid-cols-2">
+                <div className="flex items-start gap-3.5 rounded-control border border-[#257A05]/20 bg-white/90 p-5 shadow-soft">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+                    <EyeOff className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h3 className="font-display text-base font-bold text-ink">
+                      Never Publicly Disclosed — Not Even as Testimonials
+                    </h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
+                      We never publish, showcase, or disclose anyone&apos;s real photos or
+                      videos anywhere — not on our website, not on social media, and never even
+                      as customer testimonials.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3.5 rounded-control border border-[#257A05]/20 bg-white/90 p-5 shadow-soft">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E6F4EA] text-[#102C19]">
+                    <ServerOff className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h3 className="font-display text-base font-bold text-ink">
+                      Never Saved on Our Servers
+                    </h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
+                      Any photos or videos you send us are never saved or stored on our servers.
+                      They are forwarded privately only to craft your family&apos;s personal
+                      greeting and are never kept on our web servers.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </Reveal>
       </section>
 

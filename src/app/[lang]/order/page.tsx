@@ -22,7 +22,7 @@ export default async function OrderPage({
   searchParams,
 }: {
   params: Promise<{ lang: string }>;
-  searchParams: Promise<{ product?: string }>;
+  searchParams: Promise<{ product?: string; paid?: string; cancelled?: string; order?: string }>;
 }) {
   const [{ lang }, sp] = await Promise.all([params, searchParams]);
   const [bundle, products] = await Promise.all([
@@ -45,6 +45,8 @@ export default async function OrderPage({
         langCode={lang}
         products={products}
         initialProductId={sp.product}
+        paidOrderNumber={sp.paid === "1" ? sp.order : undefined}
+        cancelledOrderNumber={sp.cancelled === "1" ? sp.order : undefined}
         ui={bundle.ui}
       />
     </div>

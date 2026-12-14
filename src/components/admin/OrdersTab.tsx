@@ -17,6 +17,7 @@ interface OrderRecord {
   parentName: string;
   parentEmail: string;
   status: string;
+  paymentStatus?: string;
   internalNotes: string;
   createdAt: string;
 }
@@ -119,8 +120,9 @@ export function OrdersTab({ ctx }: { ctx: AdminContextProps }) {
     ? (() => {
         try {
           return JSON.parse(selected.photosJson) as Array<{
-            url: string;
+            url?: string;
             originalName: string;
+            notStoredOnServer?: boolean;
           }>;
         } catch {
           return [];
@@ -200,9 +202,22 @@ export function OrdersTab({ ctx }: { ctx: AdminContextProps }) {
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5">
-                      <span className="inline-block rounded-full bg-surface-alt px-2.5 py-1 text-xs font-semibold capitalize text-ink">
-                        {order.status.replace("_", " ")}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-block rounded-full bg-surface-alt px-2.5 py-1 text-xs font-semibold capitalize text-ink">
+                          {order.status.replace("_", " ")}
+                        </span>
+                        {order.paymentStatus && order.paymentStatus !== "unpaid" && (
+                          <span
+                            className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                              order.paymentStatus === "paid"
+                                ? "bg-emerald-50 text-emerald-800"
+                                : "bg-amber-50 text-amber-800"
+                            }`}
+                          >
+                            {order.paymentStatus}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-xs text-ink-muted">
                       {new Date(order.createdAt).toLocaleDateString()}
@@ -301,27 +316,41 @@ export function OrdersTab({ ctx }: { ctx: AdminContextProps }) {
 
               <div>
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-gold">
-                  Uploaded Photos ({parsedPhotos.length})
+                  Submitted Photos ({parsedPhotos.length})
                 </h3>
                 {parsedPhotos.length === 0 ? (
                   <p className="mt-2 text-xs text-ink-muted">No photos attached.</p>
+                ) : parsedPhotos.every((p) => p.notStoredOnServer || !p.url) ? (
+                  <div className="mt-2 rounded-control border border-[#257A05]/30 bg-[#EEF9F1]/70 p-3.5 text-xs text-ink">
+                    <p className="font-semibold text-[#102C19]">
+                      Zero-Storage Privacy Mode: {parsedPhotos.length} photo(s) forwarded directly
+                      via email — not saved on server.
+                    </p>
+                    <ul className="mt-1.5 list-disc pl-4 text-ink-muted">
+                      {parsedPhotos.map((p, idx) => (
+                        <li key={idx}>{p.originalName}</li>
+                      ))}
+                    </ul>
+                  </div>
                 ) : (
                   <div className="mt-2 grid grid-cols-3 gap-3">
-                    {parsedPhotos.map((p, idx) => (
-                      <a
-                        key={idx}
-                        href={p.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="overflow-hidden rounded-control border border-border bg-bg"
-                      >
-                        <img
-                          src={p.url}
-                          alt={p.originalName || `Photo ${idx + 1}`}
-                          className="aspect-square w-full object-cover"
-                        />
-                      </a>
-                    ))}
+                    {parsedPhotos.map((p, idx) =>
+                      p.url ? (
+                        <a
+                          key={idx}
+                          href={p.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="overflow-hidden rounded-control border border-border bg-bg"
+                        >
+                          <img
+                            src={p.url}
+                            alt={p.originalName || `Photo ${idx + 1}`}
+                            className="aspect-square w-full object-cover"
+                          />
+                        </a>
+                      ) : null
+                    )}
                   </div>
                 )}
               </div>

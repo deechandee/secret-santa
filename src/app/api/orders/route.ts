@@ -2,8 +2,10 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getSiteSettings } from "@/lib/content";
-import { saveUploadedImage } from "@/lib/uploads";
+import { buildLocalePath, getBaseUrl, getSiteSettings } from "@/lib/content";
+import { sendSiteEmail, type EmailAttachment } from "@/lib/mailer";
+import { getConfiguredStripeClient, toStripeAmount } from "@/lib/stripe";
+import { validateImageInMemory } from "@/lib/uploads";
 
 const ChildSchema = z.object({
   name: z.string().trim().min(1, "Child name is required").max(80),
@@ -85,15 +87,26 @@ export async function POST(request: NextRequest) {
       // Fallback to slug
     }
 
-    // Validate and persist uploaded photos
-    const savedPhotos: Array<{ url: string; originalName: string; filename: string }> = [];
+    // PRIVACY GUARANTEE: Validate customer photos strictly IN MEMORY — NEVER saved on server disk!
+    const photoMetadata: Array<{
+      originalName: string;
+      sizeBytes: number;
+      notStoredOnServer: true;
+    }> = [];
+    const emailAttachments: EmailAttachment[] = [];
+
     for (const file of uploadedFiles) {
       try {
-        const saved = await saveUploadedImage(file, "orders");
-        savedPhotos.push({
-          url: saved.url,
-          originalName: saved.originalName,
-          filename: saved.filename,
+        const validated = await validateImageInMemory(file);
+        photoMetadata.push({
+          originalName: validated.originalName,
+          sizeBytes: validated.sizeBytes,
+          notStoredOnServer: true,
+        });
+        emailAttachments.push({
+          filename: validated.originalName,
+          content: validated.buffer,
+          contentType: validated.mimeType,
         });
       } catch (err) {
         return NextResponse.json(
@@ -114,21 +127,109 @@ export async function POST(request: NextRequest) {
         languageCode: data.languageCode,
         childrenJson: JSON.stringify(data.children),
         specialMessage: data.specialMessage,
-        photosJson: JSON.stringify(savedPhotos),
+        photosJson: JSON.stringify(photoMetadata),
         parentName: data.parentName,
         parentEmail: data.parentEmail,
         status: "new",
+        paymentStatus: "unpaid",
       },
     });
 
     const settings = await getSiteSettings();
-    const checkoutUrl = settings.checkoutUrl?.trim() || "";
+    let checkoutUrl = settings.checkoutUrl?.trim() || "";
+    let stripeMode = false;
+
+    // If Stripe Gateway is enabled in Admin, create a real Stripe Checkout Session
+    const stripeConfig = await getConfiguredStripeClient();
+    if (stripeConfig) {
+      try {
+        const baseUrl = getBaseUrl();
+        const orderPath = buildLocalePath(data.languageCode, "/order");
+        const session = await stripeConfig.stripe.checkout.sessions.create({
+          mode: "payment",
+          customer_email: data.parentEmail,
+          client_reference_id: order.orderNumber,
+          line_items: [
+            {
+              price_data: {
+                currency: (product.currency || "USD").toLowerCase(),
+                unit_amount: toStripeAmount(product.price, product.currency),
+                product_data: {
+                  name: productName,
+                  description: `Personalized greeting for ${data.children
+                    .map((c) => c.name)
+                    .join(", ")}`,
+                },
+              },
+              quantity: 1,
+            },
+          ],
+          metadata: {
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+          },
+          success_url: `${baseUrl}${orderPath}?paid=1&order=${encodeURIComponent(
+            order.orderNumber
+          )}&session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${baseUrl}${orderPath}?cancelled=1&order=${encodeURIComponent(
+            order.orderNumber
+          )}`,
+        });
+
+        if (session.url) {
+          checkoutUrl = session.url;
+          stripeMode = true;
+          await prisma.order.update({
+            where: { id: order.id },
+            data: {
+              paymentStatus: "pending",
+              stripeSessionId: session.id,
+            },
+          });
+        }
+      } catch (stripeErr) {
+        console.error("Stripe Checkout session creation failed:", stripeErr);
+        return NextResponse.json(
+          {
+            error:
+              "Payment gateway error while creating checkout session. Please contact support or try again.",
+          },
+          { status: 502 }
+        );
+      }
+    }
+
+    // Send transactional emails (non-blocking failure) — photos forwarded directly via email and discarded from RAM
+    const childrenSummary = data.children
+      .map((c) => `${c.name}${c.age ? ` (age ${c.age})` : ""}${c.note ? ` — ${c.note}` : ""}`)
+      .join("\n");
+
+    const adminInbox = (settings.mailAdminEmail || settings.contactEmail || "").trim();
+    if (adminInbox) {
+      await sendSiteEmail({
+        to: adminInbox,
+        replyTo: data.parentEmail,
+        subject: `[${settings.siteName}] New Order ${order.orderNumber} — ${productName}`,
+        text: `New Santaroo order received!\n\nOrder #: ${order.orderNumber}\nPackage: ${productName} (${product.currency} ${product.price})\nParent: ${data.parentName} <${data.parentEmail}>\nChildren:\n${childrenSummary}\n\nSpecial Instructions:\n${data.specialMessage || "(none)"}\n\nPhotos attached: ${emailAttachments.length} (not saved on server per privacy guarantee).`,
+        attachments: emailAttachments,
+      }).catch((err) => console.error("Admin order email failed:", err));
+    }
+
+    await sendSiteEmail({
+      to: data.parentEmail,
+      subject: `We received your ${settings.siteName} order (${order.orderNumber})`,
+      text: `Hi ${data.parentName},\n\nThank you for ordering from ${settings.siteName}!\n\nOrder Reference: ${order.orderNumber}\nPackage: ${productName} (${product.currency} ${product.price})\nChildren: ${data.children.map((c) => c.name).join(", ")}\n\nPrivacy Promise: Any photos you shared are never saved on our servers and are never disclosed publicly — not even in testimonials.\n\nWarm holiday wishes,\n${settings.siteName} Team`,
+    }).catch((err) => console.error("Customer order email failed:", err));
+
+    // Explicitly release in-memory buffers
+    emailAttachments.length = 0;
 
     return NextResponse.json(
       {
         id: order.id,
         orderNumber: order.orderNumber,
         checkoutUrl,
+        stripeMode,
       },
       { status: 201 }
     );

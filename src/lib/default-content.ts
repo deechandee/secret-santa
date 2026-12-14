@@ -315,8 +315,8 @@ This Privacy Policy explains how Santaroo ("we", "us") collects, uses, and prote
 - Photos uploaded during checkout, used exclusively to create your ordered video.
 - Optional analytics data, collected only if you explicitly accept analytics cookies.
 
-3. Children's Privacy & Photo Handling
-Orders may only be placed by a parent or legal guardian. Uploaded photos are stored privately, are never published or sold, and are deleted upon request or after the holiday retention window. [TEMPLATE — specify your exact retention period, e.g., 60 days after delivery.]
+3. Children's Privacy & Zero Server Photo Storage
+Orders may only be placed by a parent or legal guardian. Any photos or videos you send us are NEVER saved or stored on our web servers, and we NEVER publicly disclose, showcase, or share any real family photos or videos — not on social media, not in ads, and never even as testimonials. Photos submitted through the order form are validated in memory and forwarded privately only for crafting your ordered greeting. [TEMPLATE — review with a lawyer for GDPR, COPPA, Australian Privacy Act, and local compliance.]
 
 4. Data Sharing
 We do not sell personal data. Information is shared only with essential service providers (such as hosting or payment processors you configure).
@@ -447,7 +447,8 @@ To the maximum extent permitted by law, our liability is limited to the amount p
     childNoteLabel: "Special achievement or note (optional)",
     specialMessageLabel: "Extra instructions for Santa (optional)",
     photosLabel: "Upload family photos (optional, up to 6)",
-    photosHelper: "JPG, PNG, or WebP up to 5 MB each. Stored privately for your video only.",
+    photosHelper:
+      "JPG, PNG, or WebP up to 5 MB each. Never saved on our servers and never publicly disclosed — not even as testimonials.",
     parentNameLabel: "Parent or guardian name",
     parentEmailLabel: "Email for video delivery",
     backButton: "Back",
@@ -920,9 +921,9 @@ export const DEFAULT_FAQS = [
     visible: true,
     translations: {
       en: {
-        question: "How are my family's photos stored and kept private?",
+        question: "Are my family's photos or videos saved on your servers or shared publicly?",
         answer:
-          "Uploaded photos are stored in private, access-restricted storage and are accessible only to our production team for creating your video. They are never shared publicly, used for marketing, or sold, and you may request permanent deletion at any time.",
+          "Never. We never publicly disclose or share anyone's real photos or videos anywhere — not on social media, not on our homepage, and never even as testimonials. In addition, any photos or videos you send us are never saved on our web servers; they are forwarded privately only to create your child's personal greeting.",
       },
       si: {
         question: "මගේ පවුලේ ඡායාරූපවල පෞද්ගලිකත්වය ආරක්ෂා කරන්නේ කෙසේද?",

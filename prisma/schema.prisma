@@ -61,13 +61,31 @@ model SiteSetting {
   countdownDeadline   String   @default("")
   announcementEnabled Boolean  @default(true)
   sampleVideoUrl      String   @default("")
-  contactEmail        String   @default("hello@example.com")
+  contactEmail        String   @default("hello@santaroo.com.au")
   contactPhone        String   @default("")
   contactAddress      String   @default("")
   socialInstagram     String   @default("")
   socialFacebook      String   @default("")
   socialYoutube       String   @default("")
   socialTiktok        String   @default("")
+  // Stripe Payment Gateway (secret keys encrypted at rest with AES-256-GCM)
+  stripeEnabled        Boolean  @default(false)
+  stripePublishableKey String   @default("")
+  stripeSecretKeyEnc   String   @default("")
+  stripeWebhookSecEnc  String   @default("")
+  // Mail / PHP Mail / SMTP Configuration
+  mailEnabled          Boolean  @default(false)
+  mailTransport        String   @default("smtp")
+  mailFromName         String   @default("Santaroo")
+  mailFromEmail        String   @default("noreply@santaroo.com.au")
+  mailAdminEmail       String   @default("hello@santaroo.com.au")
+  smtpHost             String   @default("")
+  smtpPort             Int      @default(587)
+  smtpSecure           Boolean  @default(false)
+  smtpUser             String   @default("")
+  smtpPassEnc          String   @default("")
+  phpMailRelayUrl      String   @default("")
+  phpMailRelaySecEnc   String   @default("")
   updatedAt           DateTime @updatedAt
 }
 
@@ -143,6 +161,8 @@ model Order {
   parentName          String
   parentEmail         String
   status              String   @default("new")
+  paymentStatus       String   @default("unpaid")
+  stripeSessionId     String   @default("")
   internalNotes       String   @default("")
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
+  CreditCard,
   ExternalLink,
   FileText,
   HelpCircle,
@@ -28,6 +29,7 @@ import { FaqsTab } from "./FaqsTab";
 import { InboxTab } from "./InboxTab";
 import { MediaTab } from "./MediaTab";
 import { OrdersTab } from "./OrdersTab";
+import { PaymentsEmailTab } from "./PaymentsEmailTab";
 import { ProductsTab } from "./ProductsTab";
 import { SettingsTab } from "./SettingsTab";
 import { SocialProofTab } from "./SocialProofTab";
@@ -40,6 +42,7 @@ export type AdminTabId =
   | "faqs"
   | "social"
   | "media"
+  | "payments"
   | "settings"
   | "backups"
   | "inbox";
@@ -72,6 +75,7 @@ const NAV_ITEMS: Array<{ id: AdminTabId; label: string; icon: React.ComponentTyp
   { id: "faqs", label: "FAQ Accordion", icon: HelpCircle },
   { id: "social", label: "Reviews & Stats", icon: Star },
   { id: "media", label: "Media Library", icon: ImageIcon },
+  { id: "payments", label: "Payments & Email", icon: CreditCard },
   { id: "settings", label: "Settings & Languages", icon: Settings },
   { id: "backups", label: "Backups & Restore", icon: History },
   { id: "inbox", label: "Messages & Letters", icon: Inbox },
@@ -238,6 +242,7 @@ export function AdminShell({ siteName, logoUrl, userEmail, csrfToken }: AdminShe
           {activeTab === "faqs" && <FaqsTab ctx={ctx} />}
           {activeTab === "social" && <SocialProofTab ctx={ctx} />}
           {activeTab === "media" && <MediaTab ctx={ctx} />}
+          {activeTab === "payments" && <PaymentsEmailTab ctx={ctx} />}
           {activeTab === "settings" && <SettingsTab ctx={ctx} />}
           {activeTab === "backups" && <BackupsTab ctx={ctx} />}
           {activeTab === "inbox" && <InboxTab ctx={ctx} />}

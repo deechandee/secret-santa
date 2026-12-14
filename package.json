@@ -27,15 +27,18 @@
     "bcryptjs": "^3.0.2",
     "lucide-react": "^0.511.0",
     "next": "^15.3.3",
+    "nodemailer": "^10.6.7",
     "pdf-lib": "^1.17.1",
     "prisma": "^6.16.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "stripe": "^23.3.0",
     "tsx": "^4.19.4",
     "zod": "^3.25.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "autoprefixer": "^10.4.21",

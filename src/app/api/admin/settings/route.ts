@@ -44,6 +44,25 @@ export async function GET(request: NextRequest) {
     where: { id: "singleton" },
     update: {},
     create: { id: "singleton" },
+    select: {
+      id: true,
+      siteName: true,
+      logoUrl: true,
+      accentColor: true,
+      checkoutUrl: true,
+      analyticsId: true,
+      countdownDeadline: true,
+      announcementEnabled: true,
+      sampleVideoUrl: true,
+      contactEmail: true,
+      contactPhone: true,
+      contactAddress: true,
+      socialInstagram: true,
+      socialFacebook: true,
+      socialYoutube: true,
+      socialTiktok: true,
+      updatedAt: true,
+    },
   });
   return NextResponse.json({ settings });
 }

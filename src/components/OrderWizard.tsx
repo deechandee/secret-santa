@@ -30,6 +30,8 @@ interface OrderWizardProps {
   langCode: string;
   products: PublicProduct[];
   initialProductId?: string;
+  paidOrderNumber?: string;
+  cancelledOrderNumber?: string;
   ui: UiStrings;
 }
 
@@ -54,6 +56,8 @@ export function OrderWizard({
   langCode,
   products,
   initialProductId,
+  paidOrderNumber,
+  cancelledOrderNumber,
   ui,
 }: OrderWizardProps) {
   const defaultProdId =
@@ -232,13 +236,19 @@ export function OrderWizard({
       });
 
       if (data.checkoutUrl) {
-        // Append order reference safely as query param so external payment pages can identify the order
+        // Redirect directly to Stripe Checkout URL (do not mutate signed Stripe URLs) or append order ref for static links
         try {
-          const url = new URL(data.checkoutUrl);
-          url.searchParams.set("order", data.orderNumber);
-          window.setTimeout(() => {
-            window.location.href = url.toString();
-          }, 1500);
+          if (data.stripeMode) {
+            window.setTimeout(() => {
+              window.location.href = data.checkoutUrl;
+            }, 900);
+          } else {
+            const url = new URL(data.checkoutUrl);
+            url.searchParams.set("order", data.orderNumber);
+            window.setTimeout(() => {
+              window.location.href = url.toString();
+            }, 1500);
+          }
         } catch {
           // Invalid URL fallback
         }
@@ -249,6 +259,27 @@ export function OrderWizard({
       setSubmitting(false);
     }
   };
+
+  if (paidOrderNumber) {
+    return (
+      <div className="card-minimal mx-auto max-w-xl p-8 text-center sm:p-10">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#E6F4EA] text-[#257A05]">
+          <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
+        </div>
+        <h2 className="mt-5 font-display text-2xl font-bold text-ink sm:text-3xl">
+          Payment Confirmed — Thank You!
+        </h2>
+        <div className="mt-4 inline-flex items-center gap-2 rounded-control border border-border bg-bg px-4 py-2 text-sm">
+          <span className="text-ink-muted">{ui.orderRefLabel}:</span>
+          <strong className="font-mono font-semibold text-ink">{paidOrderNumber}</strong>
+        </div>
+        <p className="mt-5 text-sm leading-relaxed text-ink-muted">
+          Your payment has been received and Santa&apos;s workshop is preparing your personalized
+          greeting. We&apos;ve sent a confirmation email to your inbox.
+        </p>
+      </div>
+    );
+  }
 
   if (completed) {
     return (
@@ -323,6 +354,12 @@ export function OrderWizard({
       </nav>
 
       <div className="card-minimal p-6 sm:p-8">
+        {cancelledOrderNumber && (
+          <div className="mb-6 rounded-control border border-[#FCA100]/50 bg-[#FFF9EB] px-4 py-3 text-sm text-ink">
+            Payment for order <strong className="font-mono">{cancelledOrderNumber}</strong> was
+            cancelled. You can submit a new order below or contact us to complete payment.
+          </div>
+        )}
         {error && (
           <div
             role="alert"

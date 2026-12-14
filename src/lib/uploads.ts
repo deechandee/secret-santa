@@ -47,6 +47,40 @@ function detectImageTypeFromMagic(buf: Buffer): string | null {
   return null;
 }
 
+export async function validateImageInMemory(file: File): Promise<{
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  buffer: Buffer;
+}> {
+  if (file.size === 0) {
+    throw new Error("Uploaded file is empty.");
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    throw new Error("Image exceeds the 5 MB size limit.");
+  }
+
+  const arrayBuffer = await file.arrayBuffer();
+  const buffer = Buffer.from(arrayBuffer);
+
+  const detectedMime = detectImageTypeFromMagic(buffer);
+  if (!detectedMime || !(detectedMime in ALLOWED_MIME_EXT)) {
+    throw new Error("Only valid JPG, PNG, WebP, or GIF images are allowed.");
+  }
+
+  const ext = ALLOWED_MIME_EXT[detectedMime];
+  const cleanOriginal = path
+    .basename(file.name || `photo.${ext}`)
+    .replace(/[^\w.\- ]/g, "_");
+
+  return {
+    originalName: cleanOriginal,
+    mimeType: detectedMime,
+    sizeBytes: buffer.length,
+    buffer,
+  };
+}
+
 export async function saveUploadedImage(
   file: File,
   folder: "media" | "orders"
