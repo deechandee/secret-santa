@@ -8,9 +8,9 @@ declare(strict_types=1);
 /** @var array $stats */
 
 $stepVisuals = [
-    ['src' => '/images/step-1-details.svg', 'alt' => 'Santaroo wish envelope with polaroids', 'bg' => '#DD070F', 'color' => '#FFFFFF'],
-    ['src' => '/images/step-2-studio.svg', 'alt' => 'Santaroo studio monitor with Santa', 'bg' => '#102C19', 'color' => '#FFFFFF'],
-    ['src' => '/images/step-3-delivery.svg', 'alt' => 'Santaroo video playing by Christmas tree', 'bg' => '#1485B4', 'color' => '#FFFFFF'],
+    ['src' => '/images/step-1-book.webp', 'alt' => "Santa's weathered hands opening the gilded North Pole Nice List book by candlelight", 'bg' => '#DD070F', 'color' => '#FFFFFF'],
+    ['src' => '/images/step-2-workshop.webp', 'alt' => "Santa's elves crafting wooden toys and wrapping gifts inside the cozy North Pole workshop", 'bg' => '#102C19', 'color' => '#FFFFFF'],
+    ['src' => '/images/step-3-family.webp', 'alt' => 'Mother and child smiling together beside a glowing Christmas tree watching Santa on a tablet', 'bg' => '#1485B4', 'color' => '#FFFFFF'],
 ];
 $pkgAccents = [
     ['bar' => 'linear-gradient(90deg,#DD070F,#EE1C25,#FCA100)', 'badgeBg' => '#DD070F', 'badgeFg' => '#FFFFFF', 'chk' => '#DD070F'],
@@ -45,7 +45,7 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
     <div>
       <a href="#sample" class="hero-card">
         <div class="hero-stage">
-          <img src="/images/hero-santaroo-stage.svg" alt="Santaroo personalized Santa video greeting preview with festive trees, fairy lights, and gifts" />
+          <img src="/images/hero-santa-real.webp" width="1200" height="675" fetchpriority="high" decoding="async" style="object-position:center 22%" alt="Ultra-realistic Santa Claus smiling warmly by his crackling North Pole cottage fireplace and glowing Christmas tree" />
           <div class="stage-logo-pill"><img src="<?= h($logoUrl) ?>" alt="" aria-hidden="true" /></div>
           <div class="stage-hd-pill">HD 1080p</div>
           <div class="stage-overlay">
@@ -74,7 +74,7 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
       <?php foreach (array_slice($content['howItWorks']['steps'], 0, 3) as $idx => $step): $v = $stepVisuals[$idx] ?? $stepVisuals[0]; ?>
       <article class="card step-card">
         <div class="step-media">
-          <img src="<?= h($v['src']) ?>" alt="<?= h($v['alt']) ?>" loading="lazy" />
+          <img src="<?= h($v['src']) ?>" width="800" height="450" alt="<?= h($v['alt']) ?>" loading="lazy" decoding="async" />
           <span class="step-num" style="background:<?= $v['bg'] ?>;color:<?= $v['color'] ?>"><?= $idx + 1 ?></span>
         </div>
         <div class="step-body">
@@ -139,7 +139,7 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
 
     <div class="sample-box">
       <div class="sample-stage" id="sample-player" data-video-url="<?= h((string)$settings['sample_video_url']) ?>">
-        <img src="/images/hero-santaroo-stage.svg" alt="" aria-hidden="true" class="bg" loading="lazy" />
+        <img src="/images/sample-cottage-real.webp" width="1200" height="675" alt="" aria-hidden="true" class="bg" loading="lazy" decoding="async" />
         <div class="sample-scrim"></div>
         <?php if (!empty($settings['sample_video_url'])): ?>
           <div class="sample-inner">
@@ -314,8 +314,8 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
             <a href="/certificate" style="font-size:14px;font-weight:600;text-decoration:underline"><?= h($content['finalCta']['secondaryText']) ?></a>
           </div>
         </div>
-        <div style="max-width:340px;margin:0 auto">
-          <img src="/images/cta-santaroo-gifts.svg" alt="Santaroo Santa surrounded by colorful Christmas gifts" loading="lazy" />
+        <div style="max-width:380px;margin:0 auto">
+          <img src="/images/cta-sleigh-real.webp" width="840" height="472" alt="Santa waving from his sleigh pulled by reindeer beneath the full moon and Northern Lights outside his North Pole cottage" loading="lazy" decoding="async" style="border-radius:16px;box-shadow:0 18px 40px rgba(0,0,0,0.38);border:2px solid rgba(255,255,255,0.28)" />
         </div>
       </div>
     </div>

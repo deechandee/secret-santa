@@ -445,8 +445,8 @@ function init_schema_and_seed(PDO $pdo): void {
     // Seed placeholder products
     if ((int)$pdo->query('SELECT COUNT(*) FROM products')->fetchColumn() === 0) {
         $prods = [
-            ['personalized-video', 'Personalized Santa Video', "A warm 2–3 minute HD video greeting from Santa mentioning your children's names, photos, and personal notes.", 'Most Popular', ["Up to 5 children's names included", 'Up to 6 family photos shown by Santa', 'Full HD digital download link via email', 'Keep and replay forever'], 29, 'AUD', 1, 1, 0],
-            ['short-reel-video', 'Short Reel Video', 'A snappy 45-second vertical greeting from Santa — ideal for quick Christmas Eve surprises on phone or tablet.', 'Quick Surprise', ['Vertical 9:16 mobile-friendly format', "Includes child's name & one custom note", 'Up to 2 photos featured', 'Fast digital delivery by email'], 15, 'AUD', 1, 0, 1],
+            ['personalized-video', 'Personalized Santa Video', "A magical 45-second to 1-minute ultra-realistic HD video greeting from Santa and his elves mentioning your children's names, photos, and personal notes.", 'Most Popular', ['45 sec – 1 min cinema-quality HD video', "Up to 5 children's names included", 'Up to 6 family photos shown by Santa', 'HD digital download link via email (keep forever)'], 29, 'AUD', 1, 1, 0],
+            ['short-reel-video', 'Short Reel Video', 'A snappy 30-second vertical greeting from Santa — ideal for quick Christmas Eve surprises on phone or tablet.', 'Quick Surprise', ['30-second vertical 9:16 mobile-friendly format', "Includes child's name & one custom note", 'Up to 2 photos featured', 'Fast digital delivery by email'], 15, 'AUD', 1, 0, 1],
             ['printable-santa-letter', 'Printable Santa Letter', 'A beautifully illustrated, personalized keepsake letter from Santa delivered as a print-ready high-resolution PDF.', 'Keepsake PDF', ["Custom-written with your child's name & notes", 'Print-ready A4 & US Letter PDF files', 'North Pole seal & festive calligraphy styling', 'Matching Nice List keepsake included'], 9, 'AUD', 1, 0, 2],
         ];
         $ps = $pdo->prepare('INSERT INTO products (slug, name, description, badge, features_json, price, currency, visible, featured, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
@@ -498,6 +498,33 @@ function init_schema_and_seed(PDO $pdo): void {
         }
         $pdo->prepare('INSERT INTO kv_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
             ->execute(['migration_v2_clean_refund_policy', $now]);
+    }
+
+    // One-time live DB migration: update video package durations ($29 -> 45s-1 min, $15 -> 30s)
+    $migStmt->execute(['migration_v3_package_durations']);
+    if (!$migStmt->fetchColumn()) {
+        $pdo->prepare('UPDATE products SET description = ?, features_json = ?, price = 29 WHERE slug = ?')->execute([
+            "A magical 45-second to 1-minute ultra-realistic HD video greeting from Santa and his elves mentioning your children's names, photos, and personal notes.",
+            json_encode([
+                '45 sec – 1 min cinema-quality HD video',
+                "Up to 5 children's names included",
+                'Up to 6 family photos shown by Santa',
+                'HD digital download link via email (keep forever)',
+            ], JSON_UNESCAPED_UNICODE),
+            'personalized-video',
+        ]);
+        $pdo->prepare('UPDATE products SET description = ?, features_json = ?, price = 15 WHERE slug = ?')->execute([
+            'A snappy 30-second vertical greeting from Santa — ideal for quick Christmas Eve surprises on phone or tablet.',
+            json_encode([
+                '30-second vertical 9:16 mobile-friendly format',
+                "Includes child's name & one custom note",
+                'Up to 2 photos featured',
+                'Fast digital delivery by email',
+            ], JSON_UNESCAPED_UNICODE),
+            'short-reel-video',
+        ]);
+        $pdo->prepare('INSERT INTO kv_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
+            ->execute(['migration_v3_package_durations', $now]);
     }
 
     // Seed generic honest FAQs
