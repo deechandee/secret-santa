@@ -380,7 +380,7 @@ $accentColor = (string)($settings['accent_color'] ?? '#DD070F');
             <img src="<?= h($certLogo) ?>" alt="<?= h($siteName) ?>" style="height:44px;width:auto;margin:0 auto 10px;object-fit:contain" />
 
             <!-- Crimson & Gold Ribbon -->
-            <div style="display:inline-block;background:linear-gradient(90deg,#B8050C,#DD070F,#B8050C);color:#FFF7DF;font-size:9px;font-weight:700;letter-spacing:0.2em;padding:5px 16px;border-radius:999px;border:1px solid #FCA100;text-transform:uppercase">
+            <div style="display:inline-block;background:linear-gradient(90deg,#B8050C,#DD070F,#B8050C);color:#FFF7DF;font-size:9px;font-weight:700;letter-spacing:0.14em;padding:5px 14px;border-radius:999px;border:1px solid #FCA100;text-transform:uppercase;white-space:nowrap">
               ★ North Pole Official Registry ★
             </div>
 
@@ -401,7 +401,7 @@ $accentColor = (string)($settings['accent_color'] ?? '#DD070F');
             <p style="font-size:12.5px;color:#44403C;max-width:410px;margin:0 auto;line-height:1.55">
               has shown wonderful kindness, joy, and Christmas spirit throughout the year and is hereby awarded a place of honour on <strong>Santa Claus's Official Nice List</strong>.
             </p>
-            <p id="cert-prev-note" style="font-size:12.5px;font-style:italic;font-weight:600;color:#102C19;margin-top:8px;background:#FFF7DF;display:inline-block;padding:4px 12px;border-radius:999px;border:1px solid #F3D999" hidden></p>
+            <p id="cert-prev-note" style="font-size:12.5px;font-style:italic;font-weight:600;color:#102C19;margin-top:8px;background:#FFF7DF;padding:4px 12px;border-radius:999px;border:1px solid #F3D999;display:none" hidden></p>
 
             <!-- Signatures + Gold Embossed Seal -->
             <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin-top:20px;padding-top:14px;border-top:1px solid rgba(212,160,23,0.4)">
@@ -446,6 +446,7 @@ $accentColor = (string)($settings['accent_color'] ?? '#DD070F');
       const ne = document.getElementById('cert-prev-note');
       ne.textContent = n ? `“${n}”` : '';
       ne.hidden = !n;
+      ne.style.display = n ? 'inline-block' : 'none';
     }
     [nameIn, yearIn, noteIn].forEach(el => el.addEventListener('input', sync));
 
