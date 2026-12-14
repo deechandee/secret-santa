@@ -1,6 +1,6 @@
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
-export function normalizeHex(color: string | null | undefined, fallback = "#8B1E2D"): string {
+export function normalizeHex(color: string | null | undefined, fallback = "#DD070F"): string {
   if (!color) return fallback;
   const trimmed = color.trim();
   if (HEX_RE.test(trimmed)) return trimmed.toUpperCase();

@@ -153,7 +153,7 @@ export function SampleVideoPlayer({
       {caption && (
         <div className="flex items-center justify-between border-t border-border bg-surface px-5 py-3 text-xs text-ink-muted">
           <span>{caption}</span>
-          <span className="font-medium text-gold">Secret Santa Studio</span>
+          <span className="font-medium text-gold">Santaroo Studio</span>
         </div>
       )}
     </div>

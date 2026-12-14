@@ -71,24 +71,24 @@ async function main() {
     },
   });
 
-  // 3. Seed site settings (countdown set ~9 days ahead of Dec 14, 2026)
+  // 3. Seed site settings (countdown set ~9 days ahead)
   const defaultDeadline = new Date(Date.now() + 9 * 24 * 60 * 60 * 1000);
   defaultDeadline.setUTCHours(23, 59, 0, 0);
 
-  await prisma.siteSetting.upsert({
+  const settings = await prisma.siteSetting.upsert({
     where: { id: "singleton" },
     update: {},
     create: {
       id: "singleton",
-      siteName: "Secret Santa",
-      logoUrl: "",
-      accentColor: "#8B1E2D",
+      siteName: "Santaroo",
+      logoUrl: "/brand/santaroo-logo.svg",
+      accentColor: "#DD070F",
       checkoutUrl: "",
       analyticsId: "",
       countdownDeadline: defaultDeadline.toISOString(),
       announcementEnabled: true,
       sampleVideoUrl: "",
-      contactEmail: "hello@example.com",
+      contactEmail: "hello@santaroo.com",
       contactPhone: "",
       contactAddress: "",
       socialInstagram: "",
@@ -97,6 +97,34 @@ async function main() {
       socialTiktok: "",
     },
   });
+
+  // One-time idempotent rebrand upgrade for existing DBs that still have the initial "Secret Santa" seed
+  if (settings.siteName === "Secret Santa") {
+    await prisma.siteSetting.update({
+      where: { id: "singleton" },
+      data: {
+        siteName: "Santaroo",
+        logoUrl: settings.logoUrl || "/brand/santaroo-logo.svg",
+        accentColor:
+          settings.accentColor === "#8B1E2D" ? "#DD070F" : settings.accentColor,
+        contactEmail:
+          settings.contactEmail === "hello@example.com"
+            ? "hello@santaroo.com"
+            : settings.contactEmail,
+      },
+    });
+
+    const existingTranslations = await prisma.contentTranslation.findMany();
+    for (const tr of existingTranslations) {
+      if (tr.dataJson.includes("Secret Santa")) {
+        await prisma.contentTranslation.update({
+          where: { id: tr.id },
+          data: { dataJson: tr.dataJson.replaceAll("Secret Santa", "Santaroo") },
+        });
+      }
+    }
+    console.log("Upgraded existing site settings & content translations to Santaroo brand.");
+  }
 
   // 4. Seed default English content bundle
   await seedLanguageContent("en", DEFAULT_EN_CONTENT);

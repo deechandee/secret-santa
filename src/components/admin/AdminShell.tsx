@@ -17,7 +17,6 @@ import {
   Package,
   Settings,
   ShoppingBag,
-  Sparkles,
   Star,
   X,
   AlertCircle,
@@ -60,6 +59,7 @@ export interface AdminContextProps {
 
 interface AdminShellProps {
   siteName: string;
+  logoUrl?: string;
   userEmail: string;
   csrfToken: string;
 }
@@ -77,7 +77,7 @@ const NAV_ITEMS: Array<{ id: AdminTabId; label: string; icon: React.ComponentTyp
   { id: "inbox", label: "Messages & Letters", icon: Inbox },
 ];
 
-export function AdminShell({ siteName, userEmail, csrfToken }: AdminShellProps) {
+export function AdminShell({ siteName, logoUrl, userEmail, csrfToken }: AdminShellProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<AdminTabId>("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -139,11 +139,12 @@ export function AdminShell({ siteName, userEmail, csrfToken }: AdminShellProps) 
         }`}
       >
         <div className="flex h-16 items-center justify-between border-b border-border px-5">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-contrast">
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <span className="font-display text-lg font-semibold text-ink">{siteName}</span>
+          <div className="flex items-center">
+            <img
+              src={logoUrl || "/brand/santaroo-logo.svg"}
+              alt={siteName}
+              className="h-8 w-auto max-w-[160px] object-contain"
+            />
           </div>
           <button
             type="button"

@@ -3,9 +3,9 @@
 @tailwind utilities;
 
 :root {
-  /* Fonts */
-  --font-display: "Playfair Display Variable", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans Variable", system-ui, -apple-system, sans-serif;
+  /* Fonts (Santaroo Brand Guideline: Montserrat primary, Inter secondary) */
+  --font-display: "Montserrat Variable", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter Variable", system-ui, -apple-system, sans-serif;
 
   /* Core palette (hex + RGB channels for Tailwind opacity modifiers) */
   --bg: #FAF7F2;
@@ -21,13 +21,13 @@
   --border: #E7DFD3;
   --border-rgb: 231 223 211;
 
-  /* Dynamic festive accent (overridden inline from Admin settings) */
-  --accent: #8B1E2D;
-  --accent-rgb: 139 30 45;
-  --accent-hover: #731825;
-  --accent-hover-rgb: 115 24 37;
-  --accent-soft: #F3E5E4;
-  --accent-soft-rgb: 243 229 228;
+  /* Dynamic festive accent (Santaroo Brand Red default; overridable in Admin) */
+  --accent: #DD070F;
+  --accent-rgb: 221 7 15;
+  --accent-hover: #BA060D;
+  --accent-hover-rgb: 186 6 13;
+  --accent-soft: #FBE9E8;
+  --accent-soft-rgb: 251 233 232;
   --accent-contrast: #FFFFFF;
   --accent-contrast-rgb: 255 255 255;
 
@@ -80,7 +80,7 @@ h1,
 h2,
 h3,
 .font-display {
-  font-family: var(--font-display), Georgia, serif;
+  font-family: var(--font-display), system-ui, -apple-system, sans-serif;
 }
 
 /* Accessible focus outlines */

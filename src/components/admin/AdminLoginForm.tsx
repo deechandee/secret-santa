@@ -2,9 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Lock, Sparkles } from "lucide-react";
+import { Lock } from "lucide-react";
 
-export function AdminLoginForm({ siteName }: { siteName: string }) {
+export function AdminLoginForm({
+  siteName,
+  logoUrl,
+}: {
+  siteName: string;
+  logoUrl?: string;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -39,9 +45,11 @@ export function AdminLoginForm({ siteName }: { siteName: string }) {
     <div className="flex min-h-screen items-center justify-center px-4 py-12">
       <div className="card-minimal w-full max-w-md p-8 shadow-card">
         <div className="flex flex-col items-center text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent text-accent-contrast shadow-soft">
-            <Sparkles className="h-6 w-6" aria-hidden="true" />
-          </span>
+          <img
+            src={logoUrl || "/brand/santaroo-logo.svg"}
+            alt={siteName}
+            className="h-11 w-auto max-w-[200px] object-contain"
+          />
           <h1 className="mt-4 font-display text-2xl font-semibold text-ink">
             {siteName} Admin
           </h1>

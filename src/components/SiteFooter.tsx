@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Mail, MapPin, Phone, Sparkles } from "lucide-react";
+import { Mail, MapPin, Phone } from "lucide-react";
 import type { FooterContent, UiStrings } from "@/lib/default-content";
 import { buildLocalePath } from "@/lib/locale-path";
 
@@ -33,7 +33,7 @@ export function SiteFooter({
   socialTiktok,
 }: SiteFooterProps) {
   const year = new Date().getFullYear();
-  const copyrightText = (footer.copyright || "© {year} Secret Santa.").replace(
+  const copyrightText = (footer.copyright || "© {year} Santaroo.").replace(
     "{year}",
     String(year)
   );
@@ -51,26 +51,12 @@ export function SiteFooter({
         <div className="grid gap-10 md:grid-cols-4">
           {/* Brand column */}
           <div className="md:col-span-1">
-            <Link href={buildLocalePath(langCode, "/")} className="inline-flex items-center gap-2.5">
-              {logoUrl ? (
-                <img
-                  src={logoUrl}
-                  alt={siteName}
-                  className="h-8 w-auto max-w-[150px] object-contain"
-                />
-              ) : (
-                <>
-                  <span
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-contrast"
-                    aria-hidden="true"
-                  >
-                    <Sparkles className="h-4 w-4" />
-                  </span>
-                  <span className="font-display text-xl font-semibold text-ink">
-                    {siteName}
-                  </span>
-                </>
-              )}
+            <Link href={buildLocalePath(langCode, "/")} className="inline-flex items-center py-1">
+              <img
+                src={logoUrl || "/brand/santaroo-logo.svg"}
+                alt={siteName}
+                className="h-9 w-auto max-w-[170px] object-contain"
+              />
             </Link>
             <p className="mt-4 text-sm leading-relaxed text-ink-muted">{footer.tagline}</p>
             {footer.note && (

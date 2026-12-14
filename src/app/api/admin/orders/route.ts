@@ -100,7 +100,7 @@ export async function GET(request: NextRequest) {
       status: 200,
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="secret-santa-orders-${new Date()
+        "Content-Disposition": `attachment; filename="santaroo-orders-${new Date()
           .toISOString()
           .slice(0, 10)}.csv"`,
       },

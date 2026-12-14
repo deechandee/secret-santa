@@ -23,7 +23,7 @@ const OrderPayloadSchema = z.object({
 function generateOrderNumber(): string {
   const year = new Date().getFullYear();
   const suffix = crypto.randomBytes(3).toString("hex").toUpperCase();
-  return `SS-${year}-${suffix}`;
+  return `SR-${year}-${suffix}`;
 }
 
 export async function POST(request: NextRequest) {

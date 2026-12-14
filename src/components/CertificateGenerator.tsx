@@ -67,7 +67,7 @@ export function CertificateGenerator({
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("Canvas unsupported");
 
-      const accent = accentColor || "#8B1E2D";
+      const accent = accentColor || "#DD070F";
       const gold = "#B89146";
       const ink = "#1C1917";
       const muted = "#57534E";
@@ -109,12 +109,12 @@ export function CertificateGenerator({
       // Header emblem
       ctx.textAlign = "center";
       ctx.fillStyle = gold;
-      ctx.font = '600 24px "Plus Jakarta Sans", "Noto Sans Sinhala", sans-serif';
+      ctx.font = '600 24px "Inter Variable", sans-serif';
       ctx.fillText(`★   ${ui.certOfficialLine}   ★`, width / 2, 220);
 
       // Main Title
       ctx.fillStyle = accent;
-      ctx.font = '700 72px "Playfair Display", "Noto Sans Sinhala", Georgia, serif';
+      ctx.font = '700 72px "Montserrat Variable", sans-serif';
       ctx.fillText(ui.certPreviewTitle, width / 2, 325);
 
       // Subtle gold divider
@@ -127,12 +127,12 @@ export function CertificateGenerator({
 
       // Awarded to line
       ctx.fillStyle = muted;
-      ctx.font = '500 28px "Plus Jakarta Sans", "Noto Sans Sinhala", sans-serif';
+      ctx.font = '500 28px "Inter Variable", sans-serif';
       ctx.fillText(ui.certAwardedTo, width / 2, 445);
 
       // Child's Name (highlighted)
       ctx.fillStyle = ink;
-      ctx.font = '700 84px "Playfair Display", "Noto Sans Sinhala", Georgia, serif';
+      ctx.font = '700 84px "Montserrat Variable", sans-serif';
       ctx.fillText(displayName, width / 2, 565);
 
       // Underline beneath name
@@ -145,13 +145,13 @@ export function CertificateGenerator({
 
       // Certificate body text
       ctx.fillStyle = muted;
-      ctx.font = '400 28px "Plus Jakarta Sans", "Noto Sans Sinhala", sans-serif';
+      ctx.font = '400 28px "Inter Variable", sans-serif';
       wrapText(ctx, ui.certBodyText, width / 2, 675, 1180, 44);
 
       // Optional custom praise note
       if (customNote.trim()) {
         ctx.fillStyle = accent;
-        ctx.font = 'italic 500 30px "Playfair Display", "Noto Sans Sinhala", Georgia, serif';
+        ctx.font = 'italic 500 30px "Montserrat Variable", sans-serif';
         wrapText(ctx, `“${customNote.trim()}”`, width / 2, 815, 1120, 42);
       }
 
@@ -167,9 +167,9 @@ export function CertificateGenerator({
       ctx.stroke();
 
       ctx.fillStyle = "#FFFFFF";
-      ctx.font = '700 26px "Playfair Display", Georgia, serif';
+      ctx.font = '700 26px "Montserrat Variable", sans-serif';
       ctx.fillText(year || currentYear, sealX, sealY - 4);
-      ctx.font = '600 14px "Plus Jakarta Sans", sans-serif';
+      ctx.font = '600 14px "Inter Variable", sans-serif';
       ctx.fillText("OFFICIAL SEAL", sealX, sealY + 24);
 
       // Signature left
@@ -181,10 +181,10 @@ export function CertificateGenerator({
       ctx.stroke();
 
       ctx.fillStyle = accent;
-      ctx.font = 'italic 600 36px "Playfair Display", Georgia, serif';
+      ctx.font = 'italic 600 36px "Montserrat Variable", sans-serif';
       ctx.fillText("Santa Claus", 430, 1002);
       ctx.fillStyle = muted;
-      ctx.font = '500 20px "Plus Jakarta Sans", "Noto Sans Sinhala", sans-serif';
+      ctx.font = '500 20px "Inter Variable", sans-serif';
       ctx.fillText(ui.certSignedBy, 430, 1055);
 
       // Date / Studio right
@@ -194,10 +194,10 @@ export function CertificateGenerator({
       ctx.stroke();
 
       ctx.fillStyle = ink;
-      ctx.font = '600 26px "Playfair Display", Georgia, serif';
+      ctx.font = '600 26px "Montserrat Variable", sans-serif';
       ctx.fillText(`December ${year || currentYear}`, width - 430, 1002);
       ctx.fillStyle = muted;
-      ctx.font = '500 20px "Plus Jakarta Sans", sans-serif';
+      ctx.font = '500 20px "Inter Variable", sans-serif';
       ctx.fillText(siteName, width - 430, 1055);
 
       const pngBytes = await new Promise<ArrayBuffer>((resolve, reject) => {

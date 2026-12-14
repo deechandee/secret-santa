@@ -9,12 +9,13 @@ export default async function AdminPage() {
   const [session, settings] = await Promise.all([getAdminSession(), getSiteSettings()]);
 
   if (!session) {
-    return <AdminLoginForm siteName={settings.siteName} />;
+    return <AdminLoginForm siteName={settings.siteName} logoUrl={settings.logoUrl} />;
   }
 
   return (
     <AdminShell
       siteName={settings.siteName}
+      logoUrl={settings.logoUrl}
       userEmail={session.user.email}
       csrfToken={session.csrfToken}
     />

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, Globe, Menu, Sparkles, X } from "lucide-react";
+import { ChevronDown, Globe, Menu, X } from "lucide-react";
 import type { AnnouncementContent, UiStrings } from "@/lib/default-content";
 import { buildLocalePath } from "@/lib/locale-path";
 
@@ -134,27 +134,13 @@ export function SiteHeader({
           <Link
             href={homeUrl}
             onClick={closeAll}
-            className="flex items-center gap-2.5 text-ink transition-opacity hover:opacity-85"
+            className="flex shrink-0 items-center py-1 text-ink transition-opacity hover:opacity-90"
           >
-            {logoUrl ? (
-              <img
-                src={logoUrl}
-                alt={siteName}
-                className="h-9 w-auto max-w-[160px] object-contain"
-              />
-            ) : (
-              <>
-                <span
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-contrast shadow-soft"
-                  aria-hidden="true"
-                >
-                  <Sparkles className="h-4 w-4" />
-                </span>
-                <span className="whitespace-nowrap font-display text-xl font-semibold tracking-tight text-ink">
-                  {siteName}
-                </span>
-              </>
-            )}
+            <img
+              src={logoUrl || "/brand/santaroo-logo.svg"}
+              alt={siteName}
+              className="h-9 w-auto max-w-[175px] object-contain sm:h-10"
+            />
           </Link>
 
           {/* Desktop Navigation */}

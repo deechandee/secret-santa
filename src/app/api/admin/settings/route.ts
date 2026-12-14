@@ -10,8 +10,12 @@ const OptionalUrl = z
   .trim()
   .max(500)
   .refine(
-    (v) => v === "" || /^https?:\/\//i.test(v) || v.startsWith("/api/files/"),
-    "Must be empty or start with http:// or https://"
+    (v) =>
+      v === "" ||
+      /^https?:\/\//i.test(v) ||
+      v.startsWith("/api/files/") ||
+      v.startsWith("/brand/"),
+    "Must be empty or a valid http(s) or local asset URL"
   );
 
 const SettingsSchema = z.object({

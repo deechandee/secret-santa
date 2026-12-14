@@ -33,11 +33,10 @@ interface LangRow {
 }
 
 const ACCENT_PRESETS = [
-  { label: "Deep Festive Red", hex: "#8B1E2D" },
-  { label: "Forest Pine Green", hex: "#1B4332" },
-  { label: "Cranberry Velvet", hex: "#7A1C32" },
-  { label: "Evergreen Spruce", hex: "#1F4E46" },
-  { label: "Winter Midnight", hex: "#1E3A5F" },
+  { label: "Santaroo Red", hex: "#DD070F" },
+  { label: "Santaroo Bright Red", hex: "#EE1C25" },
+  { label: "Dark Forest Green", hex: "#102C19" },
+  { label: "Deep Black", hex: "#000000" },
 ];
 
 export function SettingsTab({ ctx }: { ctx: AdminContextProps }) {

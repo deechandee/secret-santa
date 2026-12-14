@@ -53,9 +53,9 @@ model Language {
 
 model SiteSetting {
   id                  String   @id @default("singleton")
-  siteName            String   @default("Secret Santa")
-  logoUrl             String   @default("")
-  accentColor         String   @default("#8B1E2D")
+  siteName            String   @default("Santaroo")
+  logoUrl             String   @default("/brand/santaroo-logo.svg")
+  accentColor         String   @default("#DD070F")
   checkoutUrl         String   @default("")
   analyticsId         String   @default("")
   countdownDeadline   String   @default("")

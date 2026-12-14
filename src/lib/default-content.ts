@@ -270,7 +270,7 @@ export const DEFAULT_EN_CONTENT: LocalizedContentBundle = {
     eyebrow: "See the quality",
     title: "Watch a sample Santa greeting",
     subtitle:
-      "Get a feel for the lighting, warmth, and pacing of a Secret Santa video before ordering for your own family.",
+      "Get a feel for the lighting, warmth, and pacing of a Santaroo video before ordering for your own family.",
     placeholderTitle: "Sample video coming soon",
     placeholderNote:
       "The store owner can attach a sample video URL (YouTube, Vimeo, or direct MP4) in the Admin Panel.",
@@ -299,7 +299,7 @@ export const DEFAULT_EN_CONTENT: LocalizedContentBundle = {
   footer: {
     tagline: "Personalized video messages from Santa, crafted with care for joyful family moments.",
     note: "Every order is handled privately and securely.",
-    copyright: "© {year} Secret Santa. All rights reserved.",
+    copyright: "© {year} Santaroo. All rights reserved.",
   },
   legal_privacy: {
     title: "Privacy Policy",
@@ -307,7 +307,7 @@ export const DEFAULT_EN_CONTENT: LocalizedContentBundle = {
     body: `[TEMPLATE — review with a lawyer]
 
 1. Overview
-This Privacy Policy explains how Secret Santa ("we", "us") collects, uses, and protects personal information provided when you order a personalized Santa greeting or use our free tools.
+This Privacy Policy explains how Santaroo ("we", "us") collects, uses, and protects personal information provided when you order a personalized Santa greeting or use our free tools.
 
 2. Information We Collect
 - Parent or guardian contact details (name and email address).
@@ -330,7 +330,7 @@ You may request access to, correction of, or deletion of your personal data and 
     body: `[TEMPLATE — review with a lawyer]
 
 1. Personalized Digital Products
-Because each Secret Santa video is custom-made using your child's name, notes, and photos, orders enter production shortly after confirmation.
+Because each Santaroo video is custom-made using your child's name, notes, and photos, orders enter production shortly after confirmation.
 
 2. Cancellations Before Production
 You may request a full refund before production begins by contacting us with your order reference number.
@@ -347,7 +347,7 @@ Once a personalized video has been produced and delivered, refunds are generally
     body: `[TEMPLATE — review with a lawyer]
 
 1. Acceptance of Terms
-By placing an order or using the Secret Santa website, you agree to these Terms of Service and confirm that you are at least 18 years old (or the age of majority in your jurisdiction).
+By placing an order or using the Santaroo website, you agree to these Terms of Service and confirm that you are at least 18 years old (or the age of majority in your jurisdiction).
 
 2. Orders & Personal Use License
 All videos, calls, and printable letters are provided for personal, non-commercial family use only. You may share your video privately with family and friends, but you may not resell or commercially redistribute it.
@@ -363,40 +363,40 @@ To the maximum extent permitted by law, our liability is limited to the amount p
   },
   seo: {
     home: {
-      title: "Secret Santa — Personalized Video Messages from Santa",
+      title: "Santaroo — Personalized Video Messages from Santa",
       description:
         "Order a bespoke, heartwarming video message from Santa personalized with your child's name and photos. Digital delivery straight to your inbox.",
     },
     order: {
-      title: "Order Your Personalized Santa Video — Secret Santa",
+      title: "Order Your Personalized Santa Video — Santaroo",
       description:
         "Customize your Santa greeting in minutes: choose a package, enter your children's names, upload photos, and receive your video by email.",
     },
     letter: {
-      title: "Free Letter to Santa — Secret Santa",
+      title: "Free Letter to Santa — Santaroo",
       description:
         "Write a fun, free digital letter to Santa with your child's Christmas wishlist and good deeds.",
     },
     certificate: {
-      title: "Free Printable Nice List Certificate — Secret Santa",
+      title: "Free Printable Nice List Certificate — Santaroo",
       description:
         "Generate and download a free personalized PDF Nice List Certificate featuring your child's name.",
     },
     contact: {
-      title: "Contact Us — Secret Santa",
+      title: "Contact Us — Santaroo",
       description: "Have a question about your Santa video order? Reach out to our team.",
     },
     privacy: {
-      title: "Privacy Policy — Secret Santa",
-      description: "How Secret Santa protects your family's information and uploaded photos.",
+      title: "Privacy Policy — Santaroo",
+      description: "How Santaroo protects your family's information and uploaded photos.",
     },
     refund: {
-      title: "Refund Policy — Secret Santa",
-      description: "Cancellation, correction, and refund terms for personalized Secret Santa orders.",
+      title: "Refund Policy — Santaroo",
+      description: "Cancellation, correction, and refund terms for personalized Santaroo orders.",
     },
     terms: {
-      title: "Terms of Service — Secret Santa",
-      description: "Terms and conditions for using Secret Santa and ordering personalized greetings.",
+      title: "Terms of Service — Santaroo",
+      description: "Terms and conditions for using Santaroo and ordering personalized greetings.",
     },
   },
   ui: {
@@ -547,7 +547,7 @@ export const DEFAULT_SI_CONTENT: LocalizedContentBundle = {
     eyebrow: "ගුණාත්මකභාවය බලන්න",
     title: "නියැදි සැන්ටා සුබපැතුමක් නරඹන්න",
     subtitle:
-      "ඇණවුම් කිරීමට පෙර Secret Santa වීඩියෝවක උණුසුම සහ ගුණාත්මකභාවය අත්විඳින්න.",
+      "ඇණවුම් කිරීමට පෙර Santaroo වීඩියෝවක උණුසුම සහ ගුණාත්මකභාවය අත්විඳින්න.",
     placeholderTitle: "නියැදි වීඩියෝව ළඟදීම",
     placeholderNote:
       "වෙබ් අඩවි හිමිකරුට පරිපාලක පුවරුවෙන් නියැදි වීඩියෝ සබැඳියක් (YouTube, Vimeo, හෝ MP4) එක් කළ හැක.",
@@ -574,7 +574,7 @@ export const DEFAULT_SI_CONTENT: LocalizedContentBundle = {
   footer: {
     tagline: "පවුලේ සතුටු මොහොතවල් සඳහා ආදරයෙන් නිර්මාණය කළ පෞද්ගලික සැන්ටා වීඩියෝ සුබපැතුම්.",
     note: "සෑම ඇණවුමක්ම පෞද්ගලිකව සහ ආරක්ෂිතව හසුරුවනු ලැබේ.",
-    copyright: "© {year} Secret Santa. සියලුම හිමිකම් ඇවිරිණි.",
+    copyright: "© {year} Santaroo. සියලුම හිමිකම් ඇවිරිණි.",
   },
   legal_privacy: {
     title: "පෞද්ගලිකත්ව ප්‍රතිපත්තිය",
@@ -582,7 +582,7 @@ export const DEFAULT_SI_CONTENT: LocalizedContentBundle = {
     body: `[TEMPLATE — review with a lawyer / නීතිඥයෙකු සමඟ සමාලෝචනය කරන්න]
 
 1. හැඳින්වීම
-Secret Santa හරහා ඔබ ඇණවුමක් කරන විට හෝ නොමිලේ මෙවලම් භාවිතා කරන විට ඔබේ තොරතුරු ආරක්ෂා කරන ආකාරය මෙම ප්‍රතිපත්තියෙන් පැහැදිලි කෙරේ.
+Santaroo හරහා ඔබ ඇණවුමක් කරන විට හෝ නොමිලේ මෙවලම් භාවිතා කරන විට ඔබේ තොරතුරු ආරක්ෂා කරන ආකාරය මෙම ප්‍රතිපත්තියෙන් පැහැදිලි කෙරේ.
 
 2. අප රැස් කරන තොරතුරු
 - දෙමාපියන්ගේ නම සහ ඊමේල් ලිපිනය.
@@ -616,37 +616,37 @@ Secret Santa හරහා ඔබ ඇණවුමක් කරන විට හ�
   },
   seo: {
     home: {
-      title: "Secret Santa — සැන්ටාගෙන් පෞද්ගලික වීඩියෝ සුබපැතුම්",
+      title: "Santaroo — සැන්ටාගෙන් පෞද්ගලික වීඩියෝ සුබපැතුම්",
       description:
         "ඔබේ දරුවාගේ නම සහ ඡායාරූප ඇතුළත් සැන්ටා ක්ලෝස්ගේ පෞද්ගලික වීඩියෝ සුබපැතුමක් ඇණවුම් කරන්න.",
     },
     order: {
-      title: "සැන්ටා වීඩියෝව ඇණවුම් කරන්න — Secret Santa",
+      title: "සැන්ටා වීඩියෝව ඇණවුම් කරන්න — Santaroo",
       description: "පැකේජය තෝරා, දරුවන්ගේ නම් සහ ඡායාරූප ලබා දී ඔබේ වීඩියෝව ඇණවුම් කරන්න.",
     },
     letter: {
-      title: "සැන්ටාට නොමිලේ ලිපියක් — Secret Santa",
+      title: "සැන්ටාට නොමිලේ ලිපියක් — Santaroo",
       description: "ඔබේ දරුවාගේ නත්තල් ප්‍රාර්ථනා සැන්ටාට යැවීමට විනෝදජනක නොමිලේ ලිපියක්.",
     },
     certificate: {
-      title: "නොමිලේ Nice List සහතිකය — Secret Santa",
+      title: "නොමිලේ Nice List සහතිකය — Santaroo",
       description: "ඔබේ දරුවාගේ නම සහිත මුද්‍රණය කළ හැකි PDF Nice List සහතිකයක් නොමිලේ බාගන්න.",
     },
     contact: {
-      title: "අප අමතන්න — Secret Santa",
+      title: "අප අමතන්න — Santaroo",
       description: "ඔබේ ඇණවුම පිළිබඳ ප්‍රශ්නයක් තිබේද? අප හා සම්බන්ධ වන්න.",
     },
     privacy: {
-      title: "පෞද්ගලිකත්ව ප්‍රතිපත්තිය — Secret Santa",
-      description: "Secret Santa ඔබේ පවුලේ තොරතුරු සහ ඡායාරූප ආරක්ෂා කරන ආකාරය.",
+      title: "පෞද්ගලිකත්ව ප්‍රතිපත්තිය — Santaroo",
+      description: "Santaroo ඔබේ පවුලේ තොරතුරු සහ ඡායාරූප ආරක්ෂා කරන ආකාරය.",
     },
     refund: {
-      title: "මුදල් ආපසු ගෙවීමේ ප්‍රතිපත්තිය — Secret Santa",
-      description: "Secret Santa ඇණවුම් අවලංගු කිරීම් සහ නිවැරදි කිරීම් කොන්දේසි.",
+      title: "මුදල් ආපසු ගෙවීමේ ප්‍රතිපත්තිය — Santaroo",
+      description: "Santaroo ඇණවුම් අවලංගු කිරීම් සහ නිවැරදි කිරීම් කොන්දේසි.",
     },
     terms: {
-      title: "සේවා කොන්දේසි — Secret Santa",
-      description: "Secret Santa සේවාව භාවිතා කිරීමේ නියමයන් සහ කොන්දේසි.",
+      title: "සේවා කොන්දේසි — Santaroo",
+      description: "Santaroo සේවාව භාවිතා කිරීමේ නියමයන් සහ කොන්දේසි.",
     },
   },
   ui: {
