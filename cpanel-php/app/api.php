@@ -124,8 +124,8 @@ function handle_api_request(string $path, string $method): never {
             }
             $checkoutUrl = $stripeRes['url'];
             $stripeMode = true;
-            $pdo->prepare("UPDATE orders SET payment_status = 'pending', stripe_session_id = ? WHERE id = ?")
-                ->execute([$stripeRes['id'], $orderId]);
+            $pdo->prepare("UPDATE orders SET payment_status = 'pending', stripe_session_id = ?, stripe_checkout_url = ? WHERE id = ?")
+                ->execute([$stripeRes['id'], $stripeRes['url'], $orderId]);
         }
 
         // Send branded HTML emails (with Santaroo logo) via native PHP mail() from noreply@santaroo.com.au
@@ -152,20 +152,40 @@ function handle_api_request(string $path, string $method): never {
             );
         }
         $parentContactReply = trim((string)($settings['contact_email'] ?: $settings['mail_admin_email']));
-        send_santaroo_mail(
-            $parentEmail,
-            "We received your {$settings['site_name']} order ({$orderNumber})",
-            "Hi {$parentName},\n\nThank you for ordering from {$settings['site_name']}! Santa's workshop has received your personalization details.\n\nOrder Reference: {$orderNumber}\nPackage: {$product['name']} (" . format_money((float)$product['price'], (string)$product['currency']) . ")\nChildren: {$childNamesList}\nUploaded Photos: " . count($photoMeta) . "\n\nWhat happens next?\nOnce your order is confirmed, our team crafts your personalized Santa greeting and emails you a private video link as soon as it is ready.\n\nWarm holiday wishes,\nThe {$settings['site_name']} Team",
-            $parentContactReply ?: null,
-            [],
-            false,
-            [
-                'badge' => 'Order Confirmed',
-                'heading' => "Thank you for your order, {$parentName}!",
-                'highlightTitle' => '100% Family Privacy Promise',
-                'highlightBox' => 'Your family photos and videos are kept strictly private for crafting your greeting and are NEVER publicly disclosed — never used as testimonials or marketing.',
-            ]
-        );
+        if ($stripeMode) {
+            $resumePayUrl = build_order_pay_url($orderNumber);
+            send_santaroo_mail(
+                $parentEmail,
+                "⏳ Waiting for Payment — Hurry Up! Complete Your {$settings['site_name']} Order ({$orderNumber})",
+                "Hi {$parentName},\n\nThank you for starting your order with {$settings['site_name']}! Your personalization details for {$childNamesList} are saved, and your order is currently waiting for payment.\n\nOrder Reference: {$orderNumber}\nPackage: {$product['name']} (" . format_money((float)$product['price'], (string)$product['currency']) . ")\nChildren: {$childNamesList}\nUploaded Photos: " . count($photoMeta) . "\n\nHurry up! Our holiday offer is ending soon and North Pole video slots are filling up fast. If you haven't finished paying on Stripe yet, click the button below to complete your payment right away.\n\n(If you already completed your Stripe payment a moment ago, you can safely ignore this message — your confirmation is on the way!)\n\nWarm holiday wishes,\nThe {$settings['site_name']} Team",
+                $parentContactReply ?: null,
+                [],
+                false,
+                [
+                    'badge' => '⏳ Waiting for Payment · Offer Ending Soon',
+                    'heading' => "Hurry Up — Complete Your {$settings['site_name']} Order!",
+                    'ctaUrl' => $resumePayUrl,
+                    'ctaLabel' => '💳 Complete Payment Now →',
+                    'highlightTitle' => '🔥 Hurry Up — Holiday Offer Ending Soon!',
+                    'highlightBox' => 'Your personalization details are reserved, and your video enters production the moment payment is confirmed. Complete your payment before our seasonal holiday offer closes!',
+                ]
+            );
+        } else {
+            send_santaroo_mail(
+                $parentEmail,
+                "We received your {$settings['site_name']} order ({$orderNumber})",
+                "Hi {$parentName},\n\nThank you for ordering from {$settings['site_name']}! Santa's workshop has received your personalization details.\n\nOrder Reference: {$orderNumber}\nPackage: {$product['name']} (" . format_money((float)$product['price'], (string)$product['currency']) . ")\nChildren: {$childNamesList}\nUploaded Photos: " . count($photoMeta) . "\n\nWhat happens next?\nOnce your order is confirmed, our team crafts your personalized Santa greeting and emails you a private video link as soon as it is ready.\n\nWarm holiday wishes,\nThe {$settings['site_name']} Team",
+                $parentContactReply ?: null,
+                [],
+                false,
+                [
+                    'badge' => 'Order Confirmed',
+                    'heading' => "Thank you for your order, {$parentName}!",
+                    'highlightTitle' => '100% Family Privacy Promise',
+                    'highlightBox' => 'Your family photos and videos are kept strictly private for crafting your greeting and are NEVER publicly disclosed — never used as testimonials or marketing.',
+                ]
+            );
+        }
         unset($attachments);
 
         json_response(['id' => $orderId, 'orderNumber' => $orderNumber, 'checkoutUrl' => $checkoutUrl, 'stripeMode' => $stripeMode], 201);
@@ -239,11 +259,43 @@ function handle_api_request(string $path, string $method): never {
                 $o = $pdo->prepare('SELECT * FROM orders WHERE order_number = ?');
                 $o->execute([$orderNum]);
                 if ($ord = $o->fetch()) {
-                    send_santaroo_mail($ord['parent_email'], "Payment confirmed — {$settings['site_name']} ({$orderNum})", "Hi {$ord['parent_name']},\n\nYour payment for order {$orderNum} ({$ord['product_name']}) has been confirmed! Our workshop will begin crafting your personalized greeting.\n\nWarm holiday wishes,\n{$settings['site_name']}");
+                    $replyTo = trim((string)($settings['contact_email'] ?: $settings['mail_admin_email']));
+                    send_santaroo_mail(
+                        (string)$ord['parent_email'],
+                        "🎉 Payment Confirmed — {$settings['site_name']} ({$orderNum})",
+                        "Hi {$ord['parent_name']},\n\nYour payment for order {$orderNum} ({$ord['product_name']}) has been confirmed! Santa's workshop will begin crafting your personalized greeting right away.\n\nWe will email you your private video link as soon as it's ready.\n\nWarm holiday wishes,\nThe {$settings['site_name']} Team",
+                        $replyTo ?: null,
+                        [],
+                        false,
+                        [
+                            'badge' => 'Payment Confirmed',
+                            'heading' => "Thank you — your payment is confirmed!",
+                        ]
+                    );
+                }
+            }
+        } elseif ($type === 'checkout.session.expired') {
+            $obj = $event['data']['object'] ?? [];
+            $orderNum = $obj['metadata']['orderNumber'] ?? $obj['client_reference_id'] ?? '';
+            if ($orderNum !== '') {
+                $o = $pdo->prepare('SELECT * FROM orders WHERE order_number = ?');
+                $o->execute([$orderNum]);
+                if ($ord = $o->fetch()) {
+                    if ($ord['payment_status'] !== 'paid') {
+                        $pdo->prepare("UPDATE orders SET payment_status = 'unpaid' WHERE id = ?")->execute([$ord['id']]);
+                        $ord['payment_status'] = 'unpaid';
+                        send_waiting_for_payment_email($pdo, $ord, false);
+                    }
                 }
             }
         }
         json_response(['received' => true]);
+    }
+
+    // ---- CRON / ON-DEMAND SWEEP: GET /api/cron/payment-reminders ----
+    if ($path === '/api/cron/payment-reminders' && $method === 'GET') {
+        $sent = process_pending_payment_reminders($pdo, false);
+        json_response(['ok' => true, 'remindersSent' => $sent]);
     }
 
     // ---- ADMIN AUTH: POST /api/admin/login ----
@@ -564,6 +616,25 @@ function handle_api_request(string $path, string $method): never {
             'expiresAt' => $expiresAtIso,
             'email' => $mailRes,
         ]);
+    }
+
+    // ---- ADMIN SEND "WAITING FOR PAYMENT (OFFER ENDING SOON)" EMAIL ----
+    if (preg_match('#^/api/admin/orders/(\d+)/payment-reminder$#', $path, $m) && $method === 'POST') {
+        require_admin_api();
+        $orderId = (int)$m[1];
+        $st = $pdo->prepare('SELECT * FROM orders WHERE id = ?');
+        $st->execute([$orderId]);
+        $ord = $st->fetch();
+        if (!$ord) json_response(['error' => 'Order not found.'], 404);
+        if (($ord['payment_status'] ?? '') === 'paid') {
+            json_response(['error' => 'This order is already marked as paid.'], 400);
+        }
+        $mailRes = send_waiting_for_payment_email($pdo, $ord, true);
+        if (empty($mailRes['sent'])) {
+            json_response(['error' => $mailRes['reason'] ?? 'Could not send Waiting for Payment email.'], 500);
+        }
+        $st->execute([$orderId]);
+        json_response(['ok' => true, 'order' => $st->fetch(), 'email' => $mailRes]);
     }
 
     // ---- ADMIN SEND CUSTOM EMAIL TO CLIENT (MISSING DETAILS / FOLLOW-UP) ----

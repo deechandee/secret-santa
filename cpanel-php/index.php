@@ -29,6 +29,68 @@ if (str_starts_with($path, '/api/')) {
     handle_api_request($path, $method);
 }
 
+// 1-Click Resume Stripe Payment Route (/pay-order?order=SR-...&sig=...)
+if ($path === '/pay-order') {
+    $pdo = db();
+    $settings = get_settings();
+    $siteName = (string)($settings['site_name'] ?? 'Santaroo');
+    $orderNum = trim((string)($_GET['order'] ?? ''));
+    $sig = trim((string)($_GET['sig'] ?? ''));
+    if (!verify_order_pay_sig($orderNum, $sig)) {
+        http_response_code(400);
+        echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invalid Payment Link — ' . h($siteName) . '</title><link rel="stylesheet" href="/assets/styles.css"></head><body><div class="section" style="text-align:center"><div class="container-sm"><div class="card" style="padding:36px;max-width:500px;margin:40px auto"><img src="/brand/santaroo-logo.png" alt="' . h($siteName) . '" style="height:46px;margin:0 auto 16px"><h1 class="section-title" style="font-size:24px">Invalid payment link</h1><p style="font-size:14px;color:var(--ink-muted);margin-top:12px">This payment link is invalid or incomplete. Please start a fresh order or contact our team.</p><a href="/order" class="btn btn-primary" style="margin-top:20px">Go to Order Page</a></div></div></div></body></html>';
+        exit;
+    }
+
+    $st = $pdo->prepare('SELECT * FROM orders WHERE order_number = ? LIMIT 1');
+    $st->execute([$orderNum]);
+    $ord = $st->fetch();
+    if (!$ord) {
+        http_response_code(404);
+        header('Location: /order');
+        exit;
+    }
+
+    // Check if already paid (locally or live on Stripe)
+    if ($ord['payment_status'] !== 'paid' && !empty($ord['stripe_session_id'])) {
+        if (check_stripe_session_paid((string)$ord['stripe_session_id']) === true) {
+            $pdo->prepare("UPDATE orders SET payment_status = 'paid' WHERE id = ?")->execute([$ord['id']]);
+            $ord['payment_status'] = 'paid';
+        }
+    }
+
+    if ($ord['payment_status'] === 'paid') {
+        header('Location: /order?paid=1&order=' . urlencode($orderNum));
+        exit;
+    }
+
+    $kids = json_decode((string)$ord['children_json'], true) ?: [];
+    $childNames = implode(', ', array_map(static fn($c) => (string)($c['name'] ?? ''), $kids)) ?: 'your family';
+    $stripeRes = create_stripe_checkout_session([
+        'order_number' => $orderNum,
+        'product_name' => $ord['product_name'],
+        'price' => $ord['price'],
+        'currency' => $ord['currency'],
+        'parent_email' => $ord['parent_email'],
+    ], $childNames);
+
+    if (!empty($stripeRes['enabled']) && !empty($stripeRes['ok']) && !empty($stripeRes['url'])) {
+        $pdo->prepare("UPDATE orders SET payment_status = 'pending', stripe_session_id = ?, stripe_checkout_url = ? WHERE id = ?")
+            ->execute([$stripeRes['id'], $stripeRes['url'], $ord['id']]);
+        header('Location: ' . $stripeRes['url'], true, 302);
+        exit;
+    }
+
+    $fallbackUrl = trim((string)($settings['checkout_url'] ?? ''));
+    if ($fallbackUrl !== '' && preg_match('#^https?://#i', $fallbackUrl)) {
+        header('Location: ' . $fallbackUrl, true, 302);
+        exit;
+    }
+
+    echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Complete Your Order — ' . h($siteName) . '</title><link rel="stylesheet" href="/assets/styles.css"></head><body><div class="section" style="text-align:center"><div class="container-sm"><div class="card" style="padding:36px;max-width:520px;margin:40px auto"><img src="/brand/santaroo-logo.png" alt="' . h($siteName) . '" style="height:46px;margin:0 auto 16px"><h1 class="section-title" style="font-size:24px">Order ' . h($orderNum) . ' — Waiting for Payment</h1><p style="font-size:14px;color:var(--ink-muted);margin-top:12px">Online card checkout is temporarily unavailable. Please reach out to our team with your order number and we will send your direct payment link right away!</p><a href="/contact" class="btn btn-primary" style="margin-top:20px">Contact Santaroo</a></div></div></div></body></html>';
+    exit;
+}
+
 // Expiring 72-hour Video Delivery Page & Stream/Download (/video-download?token=...)
 if ($path === '/video-download') {
     $pdo = db();
@@ -146,6 +208,8 @@ if ($path === '/admin') {
 $settings = get_settings();
 $content = get_content_bundle();
 $pdo = db();
+// Throttled sweep (max once every 5 minutes) to auto-email unpaid orders after 15+ minutes
+process_pending_payment_reminders($pdo, false);
 $products = $pdo->query('SELECT * FROM products WHERE visible = 1 ORDER BY sort_order ASC, id ASC')->fetchAll();
 $faqs = $pdo->query('SELECT * FROM faqs WHERE visible = 1 ORDER BY sort_order ASC, id ASC')->fetchAll();
 $testimonials = $pdo->query('SELECT * FROM testimonials WHERE visible = 1 ORDER BY sort_order ASC, id ASC')->fetchAll();

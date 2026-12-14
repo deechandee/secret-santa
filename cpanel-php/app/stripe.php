@@ -96,3 +96,132 @@ function verify_stripe_webhook(string $payload, string $sigHeader, string $webho
     $event = json_decode($payload, true);
     return is_array($event) ? $event : null;
 }
+
+/**
+ * Verifies a Stripe Checkout Session directly with Stripe API.
+ * Useful on /order?paid=1 return (works even without a webhook configured) and before sending payment reminders.
+ */
+function check_stripe_session_paid(string $sessionId): ?bool {
+    $sessionId = trim($sessionId);
+    if ($sessionId === '') return null;
+    $settings = get_settings();
+    if (empty($settings['stripe_enabled'])) return null;
+    $secret = decrypt_secret((string)($settings['stripe_secret_key_enc'] ?? ''));
+    if ($secret === '') return null;
+    $res = stripe_request('GET', '/v1/checkout/sessions/' . rawurlencode($sessionId), $secret);
+    if (!$res['ok']) return null;
+    $pStatus = (string)($res['data']['payment_status'] ?? '');
+    return $pStatus === 'paid' || $pStatus === 'no_payment_required';
+}
+
+/**
+ * Sends the branded "Waiting for Payment — Hurry Up! Offer Ending Soon" email to the client
+ * and marks payment_reminder_sent_at on the order.
+ */
+function send_waiting_for_payment_email(PDO $pdo, array $ord, bool $forceResend = false): array {
+    if (($ord['payment_status'] ?? '') === 'paid') {
+        return ['sent' => false, 'skipped' => true, 'reason' => 'Order is already paid.'];
+    }
+    if (in_array((string)($ord['status'] ?? ''), ['delivered', 'refunded'], true)) {
+        return ['sent' => false, 'skipped' => true, 'reason' => 'Order is already delivered or refunded.'];
+    }
+    if (!$forceResend && !empty($ord['payment_reminder_sent_at'])) {
+        return ['sent' => false, 'skipped' => true, 'reason' => 'Payment reminder was already sent.'];
+    }
+
+    // Double-check live Stripe session before nudging, so paid customers never get a reminder
+    if (!empty($ord['stripe_session_id'])) {
+        $isPaidOnStripe = check_stripe_session_paid((string)$ord['stripe_session_id']);
+        if ($isPaidOnStripe === true) {
+            $pdo->prepare("UPDATE orders SET payment_status = 'paid' WHERE id = ?")->execute([$ord['id']]);
+            return ['sent' => false, 'skipped' => true, 'reason' => 'Verified as paid on Stripe.'];
+        }
+    }
+
+    $settings = get_settings();
+    $siteName = (string)($settings['site_name'] ?: 'Santaroo');
+    $orderNum = (string)$ord['order_number'];
+    $parentName = (string)$ord['parent_name'];
+    $parentEmail = (string)$ord['parent_email'];
+    $kids = json_decode((string)($ord['children_json'] ?? '[]'), true) ?: [];
+    $childNames = implode(', ', array_map(static fn($c) => (string)($c['name'] ?? ''), $kids)) ?: 'your child';
+    $priceStr = format_money((float)$ord['price'], (string)$ord['currency']);
+    $payUrl = build_order_pay_url($orderNum);
+    $replyTo = trim((string)($settings['contact_email'] ?: $settings['mail_admin_email']));
+
+    $body = "Hi {$parentName},\n\n"
+        . "We noticed your payment for {$ord['product_name']} (Order {$orderNum}) hasn't been completed yet — your order is currently waiting for payment.\n\n"
+        . "Hurry up! Our special holiday offer is ending soon, and Santa's studio spots are filling up fast. Complete your payment now so we can start crafting {$childNames}'s personalized Santa greeting right away!\n\n"
+        . "Order Summary:\n"
+        . "• Order Reference: {$orderNum}\n"
+        . "• Package: {$ord['product_name']} ({$priceStr})\n"
+        . "• Children: {$childNames}\n\n"
+        . "Click the button below to complete your secure payment in seconds.\n\n"
+        . "Warm holiday wishes,\nThe {$siteName} Team";
+
+    $mailRes = send_santaroo_mail(
+        $parentEmail,
+        "⏳ Waiting for Payment — Hurry Up! {$siteName} Holiday Offer Ending Soon ({$orderNum})",
+        $body,
+        $replyTo ?: null,
+        [],
+        $forceResend,
+        [
+            'badge' => '⏳ Waiting for Payment · Offer Ending Soon',
+            'heading' => "Hurry Up — Complete Your {$siteName} Order!",
+            'ctaUrl' => $payUrl,
+            'ctaLabel' => '💳 Complete Payment Now →',
+            'highlightTitle' => '🔥 Hurry Up — Festive Offer Ending Soon!',
+            'highlightBox' => "Your personalization details for {$childNames} are saved and waiting. Complete your payment today before our seasonal holiday offer closes and slots fill up!",
+        ]
+    );
+
+    if (!empty($mailRes['sent'])) {
+        $nowIso = gmdate('c');
+        $logLine = '[' . gmdate('Y-m-d H:i') . ' UTC] Sent "Waiting for Payment (Offer Ending Soon)" email to ' . $parentEmail;
+        $notes = trim((string)($ord['internal_notes'] ?? ''));
+        $nextNotes = $notes !== '' ? ($notes . "\n" . $logLine) : $logLine;
+        $pdo->prepare('UPDATE orders SET payment_reminder_sent_at = ?, internal_notes = ? WHERE id = ?')
+            ->execute([$nowIso, $nextNotes, $ord['id']]);
+    }
+
+    return $mailRes;
+}
+
+/**
+ * Throttled background sweep (runs at most once every 5 minutes on public requests, or on demand via /api/cron/payment-reminders).
+ * Automatically sends the "Waiting for Payment — Hurry Up! Offer Ending Soon" email to any unpaid/pending Stripe orders
+ * that have remained unprocessed for 15+ minutes (within the last 7 days).
+ */
+function process_pending_payment_reminders(PDO $pdo, bool $forceRun = false): int {
+    if (!$forceRun) {
+        $st = $pdo->prepare('SELECT v FROM kv_meta WHERE k = ?');
+        $st->execute(['last_pay_reminder_sweep']);
+        $last = (int)($st->fetchColumn() ?: 0);
+        if (time() - $last < 300) return 0;
+        $pdo->prepare('INSERT INTO kv_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
+            ->execute(['last_pay_reminder_sweep', (string)time()]);
+    }
+
+    $cutoffOlder = gmdate('c', time() - 15 * 60);      // at least 15 minutes old
+    $cutoffNewest = gmdate('c', time() - 7 * 86400);   // within last 7 days
+    $stmt = $pdo->prepare(
+        "SELECT * FROM orders
+         WHERE payment_status IN ('pending', 'unpaid')
+           AND status = 'new'
+           AND payment_reminder_sent_at = ''
+           AND created_at <= ?
+           AND created_at >= ?
+         ORDER BY id ASC
+         LIMIT 10"
+    );
+    $stmt->execute([$cutoffOlder, $cutoffNewest]);
+    $due = $stmt->fetchAll();
+
+    $sentCount = 0;
+    foreach ($due as $ord) {
+        $res = send_waiting_for_payment_email($pdo, $ord, false);
+        if (!empty($res['sent'])) $sentCount++;
+    }
+    return $sentCount;
+}

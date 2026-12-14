@@ -10,7 +10,41 @@ $accentColor = (string)($settings['accent_color'] ?? '#DD070F');
 
 <?php if ($view === 'order'):
   $paidOrder = (($_GET['paid'] ?? '') === '1') ? trim((string)($_GET['order'] ?? '')) : '';
+  $paidSessionId = trim((string)($_GET['session_id'] ?? ''));
   $cancelledOrder = (($_GET['cancelled'] ?? '') === '1') ? trim((string)($_GET['order'] ?? '')) : '';
+  $cancelledPayUrl = '';
+  if ($paidOrder !== '' && $paidSessionId !== '') {
+    $pdoOrd = db();
+    $stOrd = $pdoOrd->prepare('SELECT * FROM orders WHERE order_number = ? LIMIT 1');
+    $stOrd->execute([$paidOrder]);
+    if ($ordRow = $stOrd->fetch()) {
+      if ($ordRow['payment_status'] !== 'paid' && check_stripe_session_paid($paidSessionId) === true) {
+        $pdoOrd->prepare("UPDATE orders SET payment_status = 'paid', stripe_session_id = ? WHERE id = ?")
+          ->execute([$paidSessionId, $ordRow['id']]);
+        $replyTo = trim((string)($settings['contact_email'] ?: $settings['mail_admin_email']));
+        send_santaroo_mail(
+          (string)$ordRow['parent_email'],
+          "🎉 Payment Confirmed — {$siteName} ({$paidOrder})",
+          "Hi {$ordRow['parent_name']},\n\nYour payment for order {$paidOrder} ({$ordRow['product_name']}) has been confirmed! Santa's workshop will begin crafting your personalized greeting right away.\n\nWe will email you your private video link as soon as it's ready.\n\nWarm holiday wishes,\nThe {$siteName} Team",
+          $replyTo ?: null,
+          [],
+          false,
+          ['badge' => 'Payment Confirmed', 'heading' => 'Thank you — your payment is confirmed!']
+        );
+      }
+    }
+  }
+  if ($cancelledOrder !== '') {
+    $pdoOrd = db();
+    $stOrd = $pdoOrd->prepare('SELECT * FROM orders WHERE order_number = ? LIMIT 1');
+    $stOrd->execute([$cancelledOrder]);
+    if ($ordRow = $stOrd->fetch()) {
+      if ($ordRow['payment_status'] !== 'paid') {
+        send_waiting_for_payment_email($pdoOrd, $ordRow, false);
+        $cancelledPayUrl = build_order_pay_url($cancelledOrder);
+      }
+    }
+  }
   $initProdId = (int)($_GET['product'] ?? ($products[0]['id'] ?? 0));
 ?>
 <div class="section">
@@ -30,7 +64,15 @@ $accentColor = (string)($settings['accent_color'] ?? '#DD070F');
     <?php else: ?>
       <div id="order-wizard-root">
         <?php if ($cancelledOrder): ?>
-          <div class="alert alert-warn">Payment for order <strong><?= h($cancelledOrder) ?></strong> was cancelled. You can place a new order below or contact us.</div>
+          <div class="alert alert-warn" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
+            <div>
+              <strong>⏳ Waiting for Payment — Hurry Up! Offer Ending Soon!</strong><br/>
+              Order <strong><?= h($cancelledOrder) ?></strong> is saved and waiting for payment. We also sent you a payment link by email so you can finish anytime before the holiday offer ends.
+            </div>
+            <?php if ($cancelledPayUrl): ?>
+              <a href="<?= h($cancelledPayUrl) ?>" class="btn btn-primary btn-sm">💳 Complete Payment Now →</a>
+            <?php endif; ?>
+          </div>
         <?php endif; ?>
 
         <ol id="step-dots" style="list-style:none;padding:0;margin:0 0 28px;display:grid;grid-template-columns:repeat(5,1fr);gap:8px;text-align:center">

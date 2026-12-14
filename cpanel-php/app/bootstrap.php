@@ -456,7 +456,7 @@ function init_schema_and_seed(PDO $pdo): void {
         }
     }
 
-    // Safe schema migration: add delivery columns to existing orders tables
+    // Safe schema migration: add delivery & payment reminder columns to existing orders tables
     $orderCols = array_column($pdo->query('PRAGMA table_info(orders)')->fetchAll(), 'name');
     $addCols = [
         'delivery_type' => "TEXT NOT NULL DEFAULT ''",
@@ -465,6 +465,8 @@ function init_schema_and_seed(PDO $pdo): void {
         'delivery_token' => "TEXT NOT NULL DEFAULT ''",
         'delivery_expires_at' => "TEXT NOT NULL DEFAULT ''",
         'delivered_at' => "TEXT NOT NULL DEFAULT ''",
+        'stripe_checkout_url' => "TEXT NOT NULL DEFAULT ''",
+        'payment_reminder_sent_at' => "TEXT NOT NULL DEFAULT ''",
     ];
     foreach ($addCols as $col => $def) {
         if (!in_array($col, $orderCols, true)) {
@@ -722,4 +724,15 @@ function cleanup_expired_deliveries(PDO $pdo): void {
             $pdo->prepare("UPDATE orders SET delivery_file = '' WHERE id = ?")->execute([$r['id']]);
         }
     }
+}
+
+function build_order_pay_url(string $orderNumber): string {
+    $sig = hash_hmac('sha256', 'pay:' . $orderNumber, SANTAROO_APP_SECRET);
+    return rtrim(get_base_url(), '/') . '/pay-order?order=' . urlencode($orderNumber) . '&sig=' . $sig;
+}
+
+function verify_order_pay_sig(string $orderNumber, string $sig): bool {
+    if ($orderNumber === '' || $sig === '') return false;
+    $expected = hash_hmac('sha256', 'pay:' . $orderNumber, SANTAROO_APP_SECRET);
+    return hash_equals($expected, $sig);
 }

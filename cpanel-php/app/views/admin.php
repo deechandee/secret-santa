@@ -243,7 +243,10 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
                 </td>
                 <td>
                   <span class="pill" style="${o.status==='delivered'?'background:#ECFDF5;color:#166534':''}">${esc(o.status.replace('_',' '))}</span>
-                  ${o.payment_status && o.payment_status!=='unpaid' ? `<span class="pill" style="background:#EFF6FF;color:#1D4ED8">${esc(o.payment_status)}</span>` : ''}
+                  ${o.payment_status === 'paid'
+                    ? `<span class="pill" style="background:#ECFDF5;color:#166534">paid</span>`
+                    : `<span class="pill" style="background:#FFF7DF;color:#9A5B00">${esc(o.payment_status || 'unpaid')}</span>`}
+                  ${o.payment_reminder_sent_at ? `<div style="font-size:10px;color:var(--ink-muted);margin-top:3px">⏳ Reminder sent</div>` : ''}
                 </td>
                 <td>${new Date(o.created_at).toLocaleDateString()}</td>
                 <td>
@@ -251,6 +254,7 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
                     <button type="button" class="btn btn-secondary btn-sm" data-inspect="${o.id}">Inspect</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-deliver="${o.id}" title="Deliver video & send 72h email">🎬 Deliver</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-email-client="${o.id}" title="Email client about missing details or updates">✉ Email Client</button>
+                    ${o.payment_status !== 'paid' && o.status !== 'delivered' && o.status !== 'refunded' ? `<button type="button" class="btn btn-secondary btn-sm" data-pay-remind="${o.id}" style="border-color:#F3D999;color:#9A5B00" title="Send Waiting for Payment (Offer Ending Soon) email">⏳ Pay Reminder</button>` : ''}
                   </div>
                 </td>
               </tr>`;
@@ -362,7 +366,13 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
                 </div>
                 <div style="padding:20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:16px;font-size:13px">
                   <div class="card" style="padding:14px;background:var(--bg)">
-                    <div><strong>Package:</strong> ${esc(o.product_name)} (${esc(o.currency)} ${o.price})</div>
+                    <div><strong>Package:</strong> ${esc(o.product_name)} (${esc(o.currency)} ${o.price}) · <strong>Payment:</strong> <span class="pill" style="${o.payment_status==='paid'?'background:#ECFDF5;color:#166534':'background:#FFF7DF;color:#9A5B00'}">${esc(o.payment_status || 'unpaid')}</span></div>
+                    ${o.payment_status !== 'paid' && o.status !== 'delivered' && o.status !== 'refunded' ? `
+                      <div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:10px;background:#FFF7DF;border:1px solid #F3D999">
+                        <span style="font-size:12px;color:#8A5200">${o.payment_reminder_sent_at ? '⏳ Waiting-for-payment reminder sent ' + new Date(o.payment_reminder_sent_at).toLocaleString() : '⏳ Payment not processed yet'}</span>
+                        <button type="button" id="m-pay-remind" class="btn btn-primary btn-sm" style="padding:6px 12px;font-size:12px">⏳ Send Waiting-for-Payment Email</button>
+                      </div>
+                    ` : ''}
                     <div style="margin-top:6px"><strong>Children:</strong><ul style="margin:4px 0 0 18px;padding:0">${kids.map(k => `<li>${esc(k.name)}${k.age ? ' (age '+esc(k.age)+')' : ''}${k.note ? ' — '+esc(k.note) : ''}</li>`).join('')}</ul></div>
                     ${o.special_message ? `<div style="margin-top:8px"><strong>Instructions:</strong><p style="margin-top:4px;white-space:pre-line">${esc(o.special_message)}</p></div>` : ''}
                   </div>
@@ -488,6 +498,20 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
 
           document.getElementById('m-close').onclick = () => { document.getElementById('order-modal').innerHTML = ''; };
           document.getElementById('m-email-client').onclick = () => openEmailClientModal(o);
+          const mPayBtn = document.getElementById('m-pay-remind');
+          if (mPayBtn) {
+            mPayBtn.onclick = async () => {
+              mPayBtn.disabled = true; mPayBtn.textContent = 'Sending...';
+              try {
+                await api('/api/admin/orders/' + o.id + '/payment-reminder', { method: 'POST' });
+                toast('Waiting-for-Payment (Offer Ending Soon) email sent to ' + o.parent_email);
+                viewOrders(search, status);
+              } catch (err) {
+                toast(err.message, true);
+                mPayBtn.disabled = false; mPayBtn.textContent = '⏳ Send Waiting-for-Payment Email';
+              }
+            };
+          }
 
           const delPhotosBtn = document.getElementById('m-del-photos');
           if (delPhotosBtn) {
@@ -618,6 +642,20 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
         root.querySelectorAll('[data-email-client]').forEach(btn => btn.addEventListener('click', () => {
           const o = d.orders.find(x => String(x.id) === btn.getAttribute('data-email-client'));
           if (o) openEmailClientModal(o);
+        }));
+        root.querySelectorAll('[data-pay-remind]').forEach(btn => btn.addEventListener('click', async () => {
+          const o = d.orders.find(x => String(x.id) === btn.getAttribute('data-pay-remind'));
+          if (!o) return;
+          if (!confirm(`Send "Waiting for Payment — Hurry Up! Offer Ending Soon" email to ${o.parent_email} for order ${o.order_number}?`)) return;
+          btn.disabled = true; btn.textContent = 'Sending...';
+          try {
+            await api('/api/admin/orders/' + o.id + '/payment-reminder', { method: 'POST' });
+            toast('Waiting-for-Payment email sent to ' + o.parent_email);
+            viewOrders(search, status);
+          } catch (err) {
+            toast(err.message, true);
+            btn.disabled = false; btn.textContent = '⏳ Pay Reminder';
+          }
         }));
       }
 
