@@ -159,7 +159,7 @@ $copyright = str_replace('{year}', $year, (string)($content['footer']['copyright
 
       <div class="footer-bottom">
         <span><?= h($copyright) ?></span>
-        <span><?= h($siteName) ?></span>
+        <span>Santaroo.com.au</span>
       </div>
     </div>
   </footer>

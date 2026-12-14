@@ -211,7 +211,7 @@ function default_content_en(): array {
         'footer' => [
             'tagline' => 'Personalized video messages from Santa, crafted with care for joyful family moments.',
             'note' => 'Zero server photo storage · Never disclosed publicly.',
-            'copyright' => '© {year} Santaroo. All rights reserved.',
+            'copyright' => '© {year} Santaroo.com.au. All rights reserved.',
         ],
         'legal_privacy' => [
             'title' => 'Privacy Policy',
