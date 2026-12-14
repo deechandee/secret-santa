@@ -1,0 +1,688 @@
+<?php
+declare(strict_types=1);
+$session = get_admin_session();
+$settings = get_settings();
+$accentVars = build_accent_css_vars((string)($settings['accent_color'] ?? '#DD070F'));
+$siteName = (string)($settings['site_name'] ?? 'Santaroo');
+$logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
+?>
+<!DOCTYPE html>
+<html lang="en" style="<?= h($accentVars) ?>">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Admin — <?= h($siteName) ?></title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+  <style>
+    .admin-wrap { display: flex; min-height: 100vh; }
+    .admin-side {
+      width: 256px; background: var(--surface); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; z-index: 50;
+      transform: translateX(-100%); transition: transform 0.2s;
+    }
+    .admin-side.open { transform: translateX(0); }
+    .admin-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 45; display: none; }
+    .admin-backdrop.open { display: block; }
+    @media (min-width: 1024px) {
+      .admin-side { position: static; transform: none !important; }
+      .admin-backdrop { display: none !important; }
+      .admin-menu-btn { display: none !important; }
+    }
+    .side-nav { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+    .side-btn {
+      width: 100%; text-align: left; padding: 10px 14px; border-radius: 10px; border: 0;
+      background: transparent; color: var(--ink-muted); font-size: 14px; font-weight: 500; cursor: pointer;
+    }
+    .side-btn:hover { background: var(--surface-alt); color: var(--ink); }
+    .side-btn.active { background: var(--accent); color: var(--accent-contrast); font-weight: 600; }
+    .admin-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .admin-top {
+      height: 64px; border-bottom: 1px solid var(--border); background: rgba(255,255,255,0.92);
+      padding: 0 20px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 30;
+    }
+    .admin-body { width: 100%; max-width: 1120px; margin: 0 auto; padding: 24px 16px; }
+    @media (min-width: 768px) { .admin-body { padding: 28px; } }
+    .kpi-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+    th { background: var(--bg); padding: 12px 14px; font-size: 11px; text-transform: uppercase; color: var(--ink-muted); border-bottom: 1px solid var(--border); }
+    td { padding: 12px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .toast-box { position: fixed; right: 16px; bottom: 16px; z-index: 60; display: flex; flex-direction: column; gap: 8px; max-width: 340px; }
+    .toast { background: var(--surface); border: 1px solid var(--border); padding: 12px 16px; border-radius: 12px; font-size: 13px; box-shadow: var(--shadow-md); }
+    .toast.err { background: #FEF2F2; border-color: #FCA5A5; color: #991B1B; }
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: capitalize; background: var(--surface-alt); }
+  </style>
+</head>
+<body>
+<?php if (!$session): ?>
+  <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px">
+    <div class="card" style="width:100%;max-width:420px;padding:32px;box-shadow:var(--shadow-md)">
+      <div style="text-align:center">
+        <img src="<?= h($logoUrl) ?>" alt="<?= h($siteName) ?>" style="height:44px;margin:0 auto" />
+        <h1 class="font-display" style="font-size:24px;font-weight:700;margin-top:14px"><?= h($siteName) ?> Admin</h1>
+        <p style="font-size:13px;color:var(--ink-muted);margin-top:4px">Sign in to manage orders, content, Stripe, and email.</p>
+      </div>
+      <div id="login-err" class="alert alert-err" hidden style="margin-top:18px"></div>
+      <form id="login-form" style="margin-top:20px;display:flex;flex-direction:column;gap:14px">
+        <div><label class="label" for="lg-email">Email</label><input id="lg-email" class="input" type="email" required autocomplete="username" /></div>
+        <div><label class="label" for="lg-pass">Password</label><input id="lg-pass" class="input" type="password" required autocomplete="current-password" /></div>
+        <button type="submit" class="btn btn-primary btn-full" style="margin-top:6px">🔒 Sign in</button>
+      </form>
+    </div>
+  </div>
+  <script>
+    document.getElementById('login-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const err = document.getElementById('login-err'); err.hidden = true;
+      const res = await fetch('/api/admin/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: document.getElementById('lg-email').value, password: document.getElementById('lg-pass').value })
+      });
+      const d = await res.json();
+      if (!res.ok) { err.textContent = d.error || 'Login failed.'; err.hidden = false; return; }
+      location.reload();
+    });
+  </script>
+<?php else: ?>
+  <div class="admin-backdrop" id="side-bg"></div>
+  <div class="admin-wrap">
+    <aside class="admin-side" id="admin-side">
+      <div style="height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid var(--border)">
+        <img src="<?= h($logoUrl) ?>" alt="<?= h($siteName) ?>" style="height:32px;width:auto" />
+        <button type="button" class="admin-menu-btn" id="close-side" style="background:none;border:0;font-size:18px;cursor:pointer">✕</button>
+      </div>
+      <nav class="side-nav" id="side-nav">
+        <button type="button" class="side-btn active" data-tab="dashboard">📊 Dashboard</button>
+        <button type="button" class="side-btn" data-tab="orders">🛍 Orders</button>
+        <button type="button" class="side-btn" data-tab="content">📝 Content &amp; SEO</button>
+        <button type="button" class="side-btn" data-tab="products">📦 Products &amp; Pricing</button>
+        <button type="button" class="side-btn" data-tab="faqs">❓ FAQ Accordion</button>
+        <button type="button" class="side-btn" data-tab="social">⭐ Reviews &amp; Stats</button>
+        <button type="button" class="side-btn" data-tab="media">🖼 Media Library</button>
+        <button type="button" class="side-btn" data-tab="payments">💳 Payments &amp; Email</button>
+        <button type="button" class="side-btn" data-tab="settings">⚙ Site Settings</button>
+        <button type="button" class="side-btn" data-tab="backups">↺ Backups &amp; Restore</button>
+        <button type="button" class="side-btn" data-tab="inbox">✉ Messages &amp; Letters</button>
+      </nav>
+      <div style="padding:14px;border-top:1px solid var(--border)">
+        <div style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis"><?= h($session['email']) ?></div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <a href="/" target="_blank" class="btn btn-secondary btn-sm" style="flex:1">View site ↗</a>
+          <button type="button" id="logout-btn" class="btn btn-secondary btn-sm">Sign out</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="admin-main">
+      <header class="admin-top">
+        <div style="display:flex;align-items:center;gap:12px">
+          <button type="button" class="menu-toggle admin-menu-btn" id="open-side" aria-label="Open menu">☰</button>
+          <h1 id="tab-title" class="font-display" style="font-size:20px;font-weight:700">Dashboard</h1>
+        </div>
+        <a href="/" target="_blank" style="font-size:13px;color:var(--ink-muted)">Open public site ↗</a>
+      </header>
+      <main class="admin-body" id="admin-root">Loading...</main>
+    </div>
+  </div>
+  <div class="toast-box" id="toast-box"></div>
+
+  <script>
+    (function () {
+      const CSRF = <?= json_encode((string)$session['csrf_token']) ?>;
+      const root = document.getElementById('admin-root');
+      const side = document.getElementById('admin-side');
+      const sideBg = document.getElementById('side-bg');
+      let currentTab = 'dashboard';
+
+      function toast(msg, isErr) {
+        const el = document.createElement('div');
+        el.className = 'toast' + (isErr ? ' err' : '');
+        el.textContent = msg;
+        document.getElementById('toast-box').appendChild(el);
+        setTimeout(() => el.remove(), 4000);
+      }
+
+      async function api(url, opts = {}) {
+        const headers = new Headers(opts.headers || {});
+        if (opts.method && !['GET','HEAD','OPTIONS'].includes(opts.method.toUpperCase())) {
+          headers.set('X-CSRF-Token', CSRF);
+        }
+        const res = await fetch(url, { ...opts, headers });
+        if (res.status === 401) { location.reload(); throw new Error('Unauthorized'); }
+        const ct = res.headers.get('content-type') || '';
+        const data = ct.includes('json') ? await res.json() : {};
+        if (!res.ok) throw new Error(data.error || ('Request failed (' + res.status + ')'));
+        return data;
+      }
+
+      function esc(s) {
+        return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      }
+
+      function closeSide() { side.classList.remove('open'); sideBg.classList.remove('open'); }
+      document.getElementById('open-side').addEventListener('click', () => { side.classList.add('open'); sideBg.classList.add('open'); });
+      document.getElementById('close-side').addEventListener('click', closeSide);
+      sideBg.addEventListener('click', closeSide);
+      document.getElementById('logout-btn').addEventListener('click', async () => { await api('/api/admin/logout', { method: 'POST' }); location.reload(); });
+
+      document.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => {
+        currentTab = btn.getAttribute('data-tab');
+        document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b === btn));
+        document.getElementById('tab-title').textContent = btn.textContent.replace(/^[^\w]+/, '').trim();
+        closeSide();
+        renderTab();
+      }));
+
+      async function renderTab() {
+        root.innerHTML = '<p style="font-size:14px;color:var(--ink-muted)">Loading...</p>';
+        try {
+          if (currentTab === 'dashboard') await viewDashboard();
+          else if (currentTab === 'orders') await viewOrders();
+          else if (currentTab === 'content') await viewContent();
+          else if (currentTab === 'products') await viewProducts();
+          else if (currentTab === 'faqs') await viewFaqs();
+          else if (currentTab === 'social') await viewSocial();
+          else if (currentTab === 'media') await viewMedia();
+          else if (currentTab === 'payments') await viewPayments();
+          else if (currentTab === 'settings') await viewSettings();
+          else if (currentTab === 'backups') await viewBackups();
+          else if (currentTab === 'inbox') await viewInbox();
+        } catch (e) { toast(e.message, true); }
+      }
+
+      async function viewDashboard() {
+        const d = await api('/api/admin/dashboard');
+        const rev = Object.entries(d.revenueByCurrency || {}).map(([c, a]) => `${c} ${Number(a).toFixed(2).replace(/\.00$/,'')}`).join(' · ') || 'A$0';
+        root.innerHTML = `
+          <div class="kpi-grid">
+            <div class="card" style="padding:20px"><div style="font-size:11px;color:var(--ink-muted);text-transform:uppercase">Total Orders</div><div class="font-display" style="font-size:32px;font-weight:700;margin-top:8px">${d.totalOrders}</div><div style="font-size:12px;color:var(--ink-muted)">${d.inProduction} in production · ${d.delivered} delivered</div></div>
+            <div class="card" style="padding:20px"><div style="font-size:11px;color:var(--ink-muted);text-transform:uppercase">New Orders</div><div class="font-display" style="font-size:32px;font-weight:700;color:var(--accent);margin-top:8px">${d.newOrders}</div><div style="font-size:12px;color:var(--ink-muted)">Awaiting review</div></div>
+            <div class="card" style="padding:20px"><div style="font-size:11px;color:var(--ink-muted);text-transform:uppercase">Revenue Estimate</div><div class="font-display" style="font-size:32px;font-weight:700;margin-top:8px">${esc(rev)}</div><div style="font-size:12px;color:var(--ink-muted)">Excluding refunded</div></div>
+            <div class="card" style="padding:20px"><div style="font-size:11px;color:var(--ink-muted);text-transform:uppercase">Inbox Activity</div><div class="font-display" style="font-size:32px;font-weight:700;margin-top:8px">${d.unreadMessages}</div><div style="font-size:12px;color:var(--ink-muted)">Unread messages · ${d.letterCount} Santa letters</div></div>
+          </div>
+          <div class="card" style="margin-top:24px;overflow:hidden">
+            <div style="padding:16px 20px;border-bottom:1px solid var(--border);font-weight:700">Recent Orders</div>
+            <div class="tbl-wrap"><table>
+              <thead><tr><th>Order #</th><th>Parent</th><th>Package</th><th>Price</th><th>Status</th><th>Date</th></tr></thead>
+              <tbody>${d.recentOrders.length ? d.recentOrders.map(o => `<tr><td style="font-family:monospace;font-weight:700">${esc(o.order_number)}</td><td><strong>${esc(o.parent_name)}</strong><div style="font-size:11px;color:var(--ink-muted)">${esc(o.parent_email)}</div></td><td>${esc(o.product_name)}</td><td>${esc(o.currency)} ${o.price}</td><td><span class="pill">${esc(o.status.replace('_',' '))}</span></td><td>${new Date(o.created_at).toLocaleDateString()}</td></tr>`).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--ink-muted);padding:28px">No orders yet.</td></tr>'}</tbody>
+            </table></div>
+          </div>`;
+      }
+
+      async function viewOrders(search = '', status = 'all') {
+        const qs = new URLSearchParams();
+        if (search) qs.set('search', search);
+        if (status !== 'all') qs.set('status', status);
+        const d = await api('/api/admin/orders?' + qs.toString());
+        const csvHref = '/api/admin/orders?format=csv' + (qs.toString() ? '&' + qs.toString() : '');
+        root.innerHTML = `
+          <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;margin-bottom:18px">
+            <div style="display:flex;flex-wrap:wrap;gap:10px;flex:1">
+              <input id="o-search" class="input" style="max-width:280px" placeholder="Search order #, name, email..." value="${esc(search)}" />
+              <select id="o-status" class="select" style="width:auto">
+                ${['all','new','in_production','delivered','refunded'].map(s => `<option value="${s}" ${s===status?'selected':''}>${s==='all'?'All statuses':s.replace('_',' ')}</option>`).join('')}
+              </select>
+              <button type="button" id="o-go" class="btn btn-secondary btn-sm">Filter</button>
+            </div>
+            <a href="${csvHref}" class="btn btn-secondary btn-sm">⬇ Export CSV</a>
+          </div>
+          <div class="card tbl-wrap"><table>
+            <thead><tr><th>Order #</th><th>Parent</th><th>Package</th><th>Status</th><th>Date</th><th>Action</th></tr></thead>
+            <tbody>${d.orders.length ? d.orders.map(o => `<tr>
+              <td style="font-family:monospace;font-weight:700">${esc(o.order_number)}</td>
+              <td><strong>${esc(o.parent_name)}</strong><div style="font-size:11px;color:var(--ink-muted)">${esc(o.parent_email)}</div></td>
+              <td>${esc(o.product_name)}<div style="font-size:11px;color:var(--ink-muted)">${esc(o.currency)} ${o.price}</div></td>
+              <td><span class="pill">${esc(o.status.replace('_',' '))}</span> ${o.payment_status && o.payment_status!=='unpaid' ? `<span class="pill" style="background:#ECFDF5;color:#166534">${esc(o.payment_status)}</span>` : ''}</td>
+              <td>${new Date(o.created_at).toLocaleDateString()}</td>
+              <td><button type="button" class="btn btn-secondary btn-sm" data-inspect="${o.id}">Inspect</button></td>
+            </tr>`).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--ink-muted);padding:28px">No matching orders.</td></tr>'}</tbody>
+          </table></div>
+          <div id="order-modal"></div>`;
+
+        document.getElementById('o-go').addEventListener('click', () => viewOrders(document.getElementById('o-search').value.trim(), document.getElementById('o-status').value));
+        root.querySelectorAll('[data-inspect]').forEach(btn => btn.addEventListener('click', () => {
+          const o = d.orders.find(x => String(x.id) === btn.getAttribute('data-inspect'));
+          if (!o) return;
+          const kids = JSON.parse(o.children_json || '[]');
+          const photos = JSON.parse(o.photos_meta_json || '[]');
+          document.getElementById('order-modal').innerHTML = `
+            <div style="position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:55;display:flex;justify-content:flex-end">
+              <div style="width:100%;max-width:520px;height:100dvh;background:var(--surface);display:flex;flex-direction:column;overflow:hidden">
+                <div style="padding:18px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+                  <strong>${esc(o.order_number)}</strong>
+                  <button type="button" id="m-close" style="width:40px;height:40px;border:0;background:none;font-size:18px;cursor:pointer">✕</button>
+                </div>
+                <div style="padding:20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:16px;font-size:13px">
+                  <div><strong>Parent:</strong> ${esc(o.parent_name)} (${esc(o.parent_email)})<br/><strong>Package:</strong> ${esc(o.product_name)} (${esc(o.currency)} ${o.price})</div>
+                  <div><strong>Children:</strong><ul>${kids.map(k => `<li>${esc(k.name)}${k.age ? ' (age '+esc(k.age)+')' : ''}${k.note ? ' — '+esc(k.note) : ''}</li>`).join('')}</ul></div>
+                  ${o.special_message ? `<div><strong>Instructions:</strong><p style="margin-top:4px">${esc(o.special_message)}</p></div>` : ''}
+                  <div class="alert alert-ok" style="margin:0">Zero-Storage Privacy Mode: ${photos.length} photo(s) forwarded directly via email (not saved on server).</div>
+                  <div><label class="label">Status</label><select id="m-status" class="select">${['new','in_production','delivered','refunded'].map(s => `<option value="${s}" ${s===o.status?'selected':''}>${s.replace('_',' ')}</option>`).join('')}</select></div>
+                  <div><label class="label">Internal Notes</label><textarea id="m-notes" class="textarea" rows="3">${esc(o.internal_notes)}</textarea></div>
+                </div>
+                <div style="padding:16px 20px;border-top:1px solid var(--border);display:flex;justify-content:space-between">
+                  <button type="button" id="m-del" class="btn btn-sm" style="color:#B91C1C;background:none">Delete order</button>
+                  <button type="button" id="m-save" class="btn btn-primary btn-sm">Save changes</button>
+                </div>
+              </div>
+            </div>`;
+          document.getElementById('m-close').onclick = () => { document.getElementById('order-modal').innerHTML = ''; };
+          document.getElementById('m-save').onclick = async () => {
+            await api('/api/admin/orders/' + o.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: document.getElementById('m-status').value, internal_notes: document.getElementById('m-notes').value }) });
+            toast('Order updated'); viewOrders(search, status);
+          };
+          document.getElementById('m-del').onclick = async () => {
+            if (!confirm('Delete this order permanently?')) return;
+            await api('/api/admin/orders/' + o.id, { method: 'DELETE' });
+            toast('Order deleted'); viewOrders(search, status);
+          };
+        }));
+      }
+
+      async function viewContent() {
+        const d = await api('/api/admin/content');
+        const c = d.content;
+        root.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:20px">
+            <form class="card" style="padding:22px;display:flex;flex-direction:column;gap:12px" id="f-hero">
+              <div style="display:flex;justify-content:space-between;align-items:center"><strong>Hero Section</strong><button class="btn btn-primary btn-sm">Save Hero</button></div>
+              <div class="grid-2">
+                <div><label class="label">Top Badge</label><input class="input" name="badge" value="${esc(c.hero.badge)}"/></div>
+                <div><label class="label">Sample Card Label</label><input class="input" name="sampleLabel" value="${esc(c.hero.sampleLabel)}"/></div>
+              </div>
+              <div><label class="label">Headline</label><input class="input" name="headline" value="${esc(c.hero.headline)}"/></div>
+              <div><label class="label">Subline</label><textarea class="textarea" rows="2" name="subline">${esc(c.hero.subline)}</textarea></div>
+              <div class="grid-2">
+                <div><label class="label">Primary CTA</label><input class="input" name="primaryCta" value="${esc(c.hero.primaryCta)}"/></div>
+                <div><label class="label">Secondary CTA</label><input class="input" name="secondaryCta" value="${esc(c.hero.secondaryCta)}"/></div>
+              </div>
+              <input type="hidden" name="sampleCaption" value="${esc(c.hero.sampleCaption)}"/>
+            </form>
+
+            <form class="card" style="padding:22px;display:flex;flex-direction:column;gap:12px" id="f-ann">
+              <div style="display:flex;justify-content:space-between;align-items:center"><strong>Announcement Bar</strong><button class="btn btn-primary btn-sm">Save Announcement</button></div>
+              <div><label class="label">Banner Text</label><input class="input" name="text" value="${esc(c.announcement.text)}"/></div>
+              <div class="grid-2">
+                <div><label class="label">Link Label</label><input class="input" name="linkLabel" value="${esc(c.announcement.linkLabel)}"/></div>
+                <div><label class="label">Link Path</label><input class="input" name="linkHref" value="${esc(c.announcement.linkHref)}"/></div>
+              </div>
+            </form>
+
+            <form class="card" style="padding:22px;display:flex;flex-direction:column;gap:12px" id="f-seo">
+              <div style="display:flex;justify-content:space-between;align-items:center"><strong>Homepage SEO Metadata</strong><button class="btn btn-primary btn-sm">Save SEO</button></div>
+              <div><label class="label">Home Title</label><input class="input" id="seo-ht" value="${esc(c.seo.home.title)}"/></div>
+              <div><label class="label">Home Meta Description</label><input class="input" id="seo-hd" value="${esc(c.seo.home.description)}"/></div>
+            </form>
+
+            ${['privacy','refund','terms'].map(k => `
+              <form class="card" style="padding:22px;display:flex;flex-direction:column;gap:12px" data-legal="legal_${k}">
+                <div style="display:flex;justify-content:space-between;align-items:center"><strong>${esc(c['legal_'+k].title)}</strong><button class="btn btn-primary btn-sm">Save Legal Page</button></div>
+                <input class="input" name="title" value="${esc(c['legal_'+k].title)}"/>
+                <input class="input" name="lastUpdated" value="${esc(c['legal_'+k].lastUpdated)}"/>
+                <textarea class="textarea" rows="6" name="body" style="font-family:monospace;font-size:12px">${esc(c['legal_'+k].body)}</textarea>
+              </form>`).join('')}
+          </div>`;
+
+        function bindSimple(id, key) {
+          document.getElementById(id).addEventListener('submit', async e => {
+            e.preventDefault();
+            const fd = Object.fromEntries(new FormData(e.target).entries());
+            await api('/api/admin/content', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sectionKey: key, data: fd }) });
+            toast('Saved + backup created');
+          });
+        }
+        bindSimple('f-hero', 'hero');
+        bindSimple('f-ann', 'announcement');
+        document.getElementById('f-seo').addEventListener('submit', async e => {
+          e.preventDefault();
+          c.seo.home = { title: document.getElementById('seo-ht').value, description: document.getElementById('seo-hd').value };
+          await api('/api/admin/content', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sectionKey: 'seo', data: c.seo }) });
+          toast('SEO saved + backup created');
+        });
+        root.querySelectorAll('[data-legal]').forEach(f => f.addEventListener('submit', async e => {
+          e.preventDefault();
+          const fd = Object.fromEntries(new FormData(e.target).entries());
+          await api('/api/admin/content', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sectionKey: f.getAttribute('data-legal'), data: fd }) });
+          toast('Legal text saved + backup created');
+        }));
+      }
+
+      async function viewProducts() {
+        const d = await api('/api/admin/content');
+        root.innerHTML = `
+          <div style="display:flex;justify-content:flex-end;margin-bottom:16px"><button id="add-prod" class="btn btn-primary btn-sm">+ Add product</button></div>
+          <div style="display:flex;flex-direction:column;gap:16px">
+            ${d.products.map(p => {
+              const feats = JSON.parse(p.features_json || '[]').join('\n');
+              return `<form class="card" style="padding:20px;display:flex;flex-direction:column;gap:12px" data-prod-form="${p.id}">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center">
+                  <strong>${esc(p.name)}</strong>
+                  <div style="display:flex;gap:12px;align-items:center">
+                    <label style="font-size:12px"><input type="checkbox" name="visible" ${p.visible?'checked':''}/> Visible</label>
+                    <label style="font-size:12px"><input type="checkbox" name="featured" ${p.featured?'checked':''}/> Highlighted</label>
+                    <button type="button" data-del-prod="${p.id}" style="background:none;border:0;color:#B91C1C;font-size:12px;cursor:pointer">Delete</button>
+                    <button class="btn btn-primary btn-sm">Save</button>
+                  </div>
+                </div>
+                <div class="grid-4" style="margin-top:0">
+                  <div><label class="label">Slug</label><input class="input" name="slug" value="${esc(p.slug)}"/></div>
+                  <div><label class="label">Price</label><input class="input" type="number" step="0.01" name="price" value="${p.price}"/></div>
+                  <div><label class="label">Currency</label><input class="input" name="currency" value="${esc(p.currency)}"/></div>
+                  <div><label class="label">Badge</label><input class="input" name="badge" value="${esc(p.badge)}"/></div>
+                </div>
+                <div class="grid-2">
+                  <div><label class="label">Name</label><input class="input" name="name" value="${esc(p.name)}"/></div>
+                  <div><label class="label">Description</label><input class="input" name="description" value="${esc(p.description)}"/></div>
+                </div>
+                <div><label class="label">Features (one per line)</label><textarea class="textarea" rows="3" name="features">${esc(feats)}</textarea></div>
+              </form>`;
+            }).join('')}
+          </div>`;
+
+        document.getElementById('add-prod').onclick = async () => {
+          await api('/api/admin/products', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug: 'package-' + Date.now().toString().slice(-4), name: 'New Holiday Package', description: 'Describe package', price: 19, currency: 'AUD', visible: true, features: ['HD digital delivery'] }) });
+          toast('Product added'); viewProducts();
+        };
+        root.querySelectorAll('[data-prod-form]').forEach(f => f.addEventListener('submit', async e => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          await api('/api/admin/products', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+            id: Number(f.getAttribute('data-prod-form')), slug: fd.get('slug'), name: fd.get('name'), description: fd.get('description'),
+            badge: fd.get('badge'), price: Number(fd.get('price')), currency: fd.get('currency'),
+            visible: f.querySelector('[name="visible"]').checked, featured: f.querySelector('[name="featured"]').checked,
+            features: String(fd.get('features') || '').split('\n').map(s=>s.trim()).filter(Boolean),
+          }) });
+          toast('Product saved + backup created');
+        }));
+        root.querySelectorAll('[data-del-prod]').forEach(b => b.addEventListener('click', async () => {
+          if (!confirm('Delete this product?')) return;
+          await api('/api/admin/products?id=' + b.getAttribute('data-del-prod'), { method: 'DELETE' });
+          toast('Product deleted'); viewProducts();
+        }));
+      }
+
+      async function viewFaqs() {
+        const d = await api('/api/admin/content');
+        let list = d.faqs;
+        let dragIdx = null;
+        root.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+            <span style="font-size:12px;color:var(--ink-muted)">Drag FAQ cards to reorder.</span>
+            <button id="add-faq" class="btn btn-primary btn-sm">+ Add FAQ</button>
+          </div>
+          <div id="faq-wrap" style="display:flex;flex-direction:column;gap:14px">
+            ${list.map((f, idx) => `
+              <form class="card" draggable="true" data-faq-idx="${idx}" data-faq-id="${f.id}" style="padding:18px;display:flex;flex-direction:column;gap:10px">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <strong style="cursor:grab">☰ FAQ #${idx+1}</strong>
+                  <div style="display:flex;gap:12px;align-items:center">
+                    <label style="font-size:12px"><input type="checkbox" name="visible" ${f.visible?'checked':''}/> Visible</label>
+                    <button type="button" data-del-faq="${f.id}" style="background:none;border:0;color:#B91C1C;font-size:12px;cursor:pointer">Delete</button>
+                    <button class="btn btn-primary btn-sm">Save</button>
+                  </div>
+                </div>
+                <input class="input" name="question" value="${esc(f.question)}"/>
+                <textarea class="textarea" rows="2" name="answer">${esc(f.answer)}</textarea>
+              </form>`).join('')}
+          </div>`;
+
+        document.getElementById('add-faq').onclick = async () => {
+          await api('/api/admin/faqs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: 'New question?', answer: 'Clear answer here.' }) });
+          toast('FAQ added'); viewFaqs();
+        };
+        root.querySelectorAll('[data-faq-id]').forEach(el => {
+          el.addEventListener('dragstart', () => { dragIdx = Number(el.getAttribute('data-faq-idx')); });
+          el.addEventListener('dragover', e => e.preventDefault());
+          el.addEventListener('drop', async () => {
+            const targetIdx = Number(el.getAttribute('data-faq-idx'));
+            if (dragIdx === null || dragIdx === targetIdx) return;
+            const [moved] = list.splice(dragIdx, 1); list.splice(targetIdx, 0, moved);
+            await api('/api/admin/faqs', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderedIds: list.map(x => x.id) }) });
+            toast('FAQ order saved'); viewFaqs();
+          });
+          el.addEventListener('submit', async e => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            await api('/api/admin/faqs', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(el.getAttribute('data-faq-id')), question: fd.get('question'), answer: fd.get('answer'), visible: el.querySelector('[name="visible"]').checked }) });
+            toast('FAQ saved + backup created');
+          });
+        });
+        root.querySelectorAll('[data-del-faq]').forEach(b => b.addEventListener('click', async () => {
+          if (!confirm('Delete this FAQ?')) return;
+          await api('/api/admin/faqs?id=' + b.getAttribute('data-del-faq'), { method: 'DELETE' });
+          toast('FAQ deleted'); viewFaqs();
+        }));
+      }
+
+      async function viewSocial() {
+        const d = await api('/api/admin/content');
+        root.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:24px">
+            <div class="card" style="padding:20px">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+                <div><strong>Testimonials</strong><div style="font-size:12px;color:var(--ink-muted)">Hidden on homepage until you add real written reviews (never share customer photos/videos).</div></div>
+                <button id="add-rev" class="btn btn-primary btn-sm">+ Add review</button>
+              </div>
+              ${d.testimonials.length ? d.testimonials.map(t => `
+                <form data-rev="${t.id}" style="border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:10px;display:flex;flex-direction:column;gap:10px">
+                  <div class="grid-2"><input class="input" name="author_name" value="${esc(t.author_name)}"/><input class="input" name="author_location" value="${esc(t.author_location)}" placeholder="City"/></div>
+                  <textarea class="textarea" rows="2" name="quote">${esc(t.quote)}</textarea>
+                  <div style="display:flex;justify-content:space-between"><label style="font-size:12px"><input type="checkbox" name="visible" ${t.visible?'checked':''}/> Visible</label><div><button type="button" data-del-rev="${t.id}" class="btn btn-sm" style="color:#B91C1C;background:none">Delete</button><button class="btn btn-primary btn-sm">Save</button></div></div>
+                </form>`).join('') : '<p style="font-size:13px;color:var(--ink-muted)">No reviews — section hidden on public site.</p>'}
+            </div>
+            <div class="card" style="padding:20px">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+                <div><strong>Statistics Bar</strong><div style="font-size:12px;color:var(--ink-muted)">Hidden on homepage until you enter real verified figures.</div></div>
+                <button id="add-stat" class="btn btn-primary btn-sm">+ Add stat</button>
+              </div>
+              ${d.stats.length ? d.stats.map(s => `
+                <form data-stat="${s.id}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px">
+                  <input class="input" name="value" value="${esc(s.value)}" style="width:120px"/>
+                  <input class="input" name="label" value="${esc(s.label)}" style="flex:1"/>
+                  <label style="font-size:12px"><input type="checkbox" name="visible" ${s.visible?'checked':''}/> Visible</label>
+                  <button type="button" data-del-stat="${s.id}" class="btn btn-sm" style="color:#B91C1C;background:none">Delete</button>
+                  <button class="btn btn-primary btn-sm">Save</button>
+                </form>`).join('') : '<p style="font-size:13px;color:var(--ink-muted)">No statistics — bar hidden on public site.</p>'}
+            </div>
+          </div>`;
+
+        document.getElementById('add-rev').onclick = async () => { await api('/api/admin/testimonials', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ author_name: 'Parent', quote: 'Real written feedback here.', rating: 5 }) }); toast('Added'); viewSocial(); };
+        document.getElementById('add-stat').onclick = async () => { await api('/api/admin/stats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: '100%', label: 'Private & Secure' }) }); toast('Added'); viewSocial(); };
+        root.querySelectorAll('[data-rev]').forEach(f => f.onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target); await api('/api/admin/testimonials', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(f.getAttribute('data-rev')), author_name: fd.get('author_name'), author_location: fd.get('author_location'), quote: fd.get('quote'), rating: 5, visible: f.querySelector('[name="visible"]').checked }) }); toast('Saved'); });
+        root.querySelectorAll('[data-del-rev]').forEach(b => b.onclick = async () => { await api('/api/admin/testimonials?id=' + b.getAttribute('data-del-rev'), { method: 'DELETE' }); viewSocial(); });
+        root.querySelectorAll('[data-stat]').forEach(f => f.onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target); await api('/api/admin/stats', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(f.getAttribute('data-stat')), value: fd.get('value'), label: fd.get('label'), visible: f.querySelector('[name="visible"]').checked }) }); toast('Saved'); });
+        root.querySelectorAll('[data-del-stat]').forEach(b => b.onclick = async () => { await api('/api/admin/stats?id=' + b.getAttribute('data-del-stat'), { method: 'DELETE' }); viewSocial(); });
+      }
+
+      async function viewMedia() {
+        const d = await api('/api/admin/media');
+        root.innerHTML = `
+          <div class="card" style="padding:24px;text-align:center;margin-bottom:20px">
+            <label class="btn btn-primary" style="cursor:pointer">⬆ Upload Image (max 5 MB)<input id="med-up" type="file" accept="image/*" style="display:none"/></label>
+          </div>
+          <div class="grid-4" style="margin-top:0">
+            ${d.files.map(f => `<div class="card" style="overflow:hidden"><img src="${esc(f.url)}" alt="${esc(f.original_name)}" style="height:140px;width:100%;object-fit:contain;background:var(--bg);padding:8px"/><div style="padding:12px;font-size:12px"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600">${esc(f.original_name)}</div><div style="display:flex;gap:6px;margin-top:8px"><button type="button" class="btn btn-secondary btn-sm" data-use-logo="${esc(f.url)}">Use as logo</button><button type="button" class="btn btn-sm" data-del-med="${f.id}" style="color:#B91C1C;background:none">Delete</button></div></div></div>`).join('')}
+          </div>`;
+        document.getElementById('med-up').onchange = async e => {
+          const f = e.target.files[0]; if (!f) return;
+          const fd = new FormData(); fd.append('file', f);
+          await api('/api/admin/media', { method: 'POST', body: fd });
+          toast('Image uploaded'); viewMedia();
+        };
+        root.querySelectorAll('[data-use-logo]').forEach(b => b.onclick = async () => {
+          const cur = (await api('/api/admin/settings')).settings;
+          cur.logo_url = b.getAttribute('data-use-logo');
+          await api('/api/admin/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cur) });
+          toast('Logo updated');
+        });
+        root.querySelectorAll('[data-del-med]').forEach(b => b.onclick = async () => {
+          await api('/api/admin/media?id=' + b.getAttribute('data-del-med'), { method: 'DELETE' });
+          toast('Deleted'); viewMedia();
+        });
+      }
+
+      async function viewPayments() {
+        const d = await api('/api/admin/integrations');
+        const st = d.stripe, ml = d.mail;
+        root.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:24px">
+            <form id="stripe-form" class="card" style="padding:24px;display:flex;flex-direction:column;gap:16px">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--border);padding-bottom:14px">
+                <div><strong style="font-size:17px">💳 Stripe Payment Gateway</strong><div style="font-size:12px;color:var(--ink-muted)">Enter your Stripe keys and enable Checkout. Secret keys are AES-256-GCM encrypted at rest.</div></div>
+                <label class="pill" style="padding:8px 14px;cursor:pointer"><input type="checkbox" id="st-en" ${st.stripeEnabled?'checked':''}/> Enable Stripe Gateway</label>
+              </div>
+              <div class="grid-2">
+                <div><label class="label">Publishable Key (pk_test_... or pk_live_...)</label><input id="st-pk" class="input" style="font-family:monospace;font-size:12px" value="${esc(st.stripePublishableKey)}" placeholder="pk_live_..."/></div>
+                <div><label class="label">Secret Key (sk_test_... or sk_live_...)</label><input id="st-sk" type="password" class="input" style="font-family:monospace;font-size:12px" placeholder="${st.hasStripeSecretKey ? 'Saved ('+esc(st.stripeSecretKeyMasked)+') — enter to replace' : 'sk_live_...'}"/></div>
+              </div>
+              <div class="grid-2">
+                <div><label class="label">Webhook Signing Secret (whsec_...)</label><input id="st-wh" type="password" class="input" style="font-family:monospace;font-size:12px" placeholder="${st.hasStripeWebhookSecret ? 'Saved ('+esc(st.stripeWebhookSecretMasked)+') — enter to replace' : 'whsec_...'}"/></div>
+                <div><label class="label">Webhook Endpoint URL (paste into Stripe Dashboard)</label><input class="input" readonly value="${esc(st.webhookEndpointUrl)}" style="background:var(--bg);font-family:monospace;font-size:12px"/></div>
+              </div>
+              <div><label class="label">Fallback Static Payment Link URL (used when Stripe Gateway is disabled)</label><input id="st-fb" type="url" class="input" value="${esc(st.checkoutUrl)}" placeholder="https://buy.stripe.com/..."/></div>
+              <div style="display:flex;flex-wrap:wrap;gap:10px">
+                <button type="submit" class="btn btn-primary btn-sm">Save Stripe Settings</button>
+                <button type="button" id="st-test" class="btn btn-secondary btn-sm">⚡ Test Stripe Connection</button>
+              </div>
+            </form>
+
+            <form id="mail-form" class="card" style="padding:24px;display:flex;flex-direction:column;gap:16px">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--border);padding-bottom:14px">
+                <div><strong style="font-size:17px">✉ Native PHP mail() Setup</strong><div style="font-size:12px;color:var(--ink-muted)">Sends directly via cPanel PHP mail() from <strong>${esc(ml.mailFromEmail)}</strong> (including zero-storage photo attachments).</div></div>
+                <label class="pill" style="padding:8px 14px;cursor:pointer"><input type="checkbox" id="ml-en" ${ml.mailEnabled?'checked':''}/> Enable PHP Mail</label>
+              </div>
+              <div class="grid-3" style="margin-top:0">
+                <div><label class="label">Sender Name</label><input id="ml-name" class="input" value="${esc(ml.mailFromName)}"/></div>
+                <div><label class="label">Sender Email (From)</label><input id="ml-from" type="email" class="input" value="${esc(ml.mailFromEmail)}"/></div>
+                <div><label class="label">Production / Admin Inbox</label><input id="ml-admin" type="email" class="input" value="${esc(ml.mailAdminEmail)}"/></div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+                <button type="submit" class="btn btn-primary btn-sm">Save Email Settings</button>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <input id="ml-test-to" type="email" class="input" style="width:230px" value="${esc(ml.mailAdminEmail)}" placeholder="test@example.com"/>
+                  <button type="button" id="ml-test" class="btn btn-secondary btn-sm">Send Test Email</button>
+                </div>
+              </div>
+            </form>
+          </div>`;
+
+        document.getElementById('stripe-form').onsubmit = async e => {
+          e.preventDefault();
+          await api('/api/admin/integrations', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+            stripeEnabled: document.getElementById('st-en').checked,
+            stripePublishableKey: document.getElementById('st-pk').value.trim(),
+            stripeSecretKey: document.getElementById('st-sk').value.trim(),
+            stripeWebhookSecret: document.getElementById('st-wh').value.trim(),
+            checkoutUrl: document.getElementById('st-fb').value.trim(),
+          }) });
+          toast('Stripe settings saved (encrypted)'); viewPayments();
+        };
+        document.getElementById('st-test').onclick = async () => {
+          const r = await api('/api/admin/test-stripe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stripeSecretKey: document.getElementById('st-sk').value.trim() }) });
+          toast('Stripe connected (' + r.mode + ')!');
+        };
+        document.getElementById('mail-form').onsubmit = async e => {
+          e.preventDefault();
+          await api('/api/admin/integrations', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+            mailEnabled: document.getElementById('ml-en').checked,
+            mailFromName: document.getElementById('ml-name').value.trim(),
+            mailFromEmail: document.getElementById('ml-from').value.trim(),
+            mailAdminEmail: document.getElementById('ml-admin').value.trim(),
+          }) });
+          toast('Email settings saved'); viewPayments();
+        };
+        document.getElementById('ml-test').onclick = async () => {
+          const r = await api('/api/admin/test-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: document.getElementById('ml-test-to').value.trim() }) });
+          toast('Test email sent from ' + r.from);
+        };
+      }
+
+      async function viewSettings() {
+        const s = (await api('/api/admin/settings')).settings;
+        root.innerHTML = `
+          <form id="set-form" class="card" style="padding:24px;display:flex;flex-direction:column;gap:16px">
+            <div class="grid-2">
+              <div><label class="label">Site Name</label><input class="input" name="site_name" value="${esc(s.site_name)}"/></div>
+              <div><label class="label">Logo URL</label><input class="input" name="logo_url" value="${esc(s.logo_url)}"/></div>
+            </div>
+            <div>
+              <label class="label">Accent Color</label>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                <input type="color" id="ac-pick" value="${esc(s.accent_color)}" style="width:48px;height:40px;border-radius:8px;border:1px solid var(--border)"/>
+                <input class="input" id="ac-hex" name="accent_color" value="${esc(s.accent_color)}" style="width:120px;font-family:monospace"/>
+                ${[['Santaroo Red','#DD070F'],['Bright Red','#EE1C25'],['Forest Green','#102C19'],['Deep Black','#000000']].map(([n,hx]) => `<button type="button" data-preset="${hx}" class="btn btn-secondary btn-sm">${n}</button>`).join('')}
+              </div>
+            </div>
+            <div class="grid-2">
+              <div><label class="label">Sample Video URL (YouTube / Vimeo / MP4)</label><input class="input" name="sample_video_url" value="${esc(s.sample_video_url)}"/></div>
+              <div><label class="label">Countdown Deadline (ISO UTC)</label><input class="input" name="countdown_deadline" value="${esc(s.countdown_deadline)}"/></div>
+              <div><label class="label">Analytics Measurement ID (G-...)</label><input class="input" name="analytics_id" value="${esc(s.analytics_id)}"/></div>
+              <div><label class="label">Contact Email</label><input class="input" name="contact_email" value="${esc(s.contact_email)}"/></div>
+              <div><label class="label">Contact Phone</label><input class="input" name="contact_phone" value="${esc(s.contact_phone)}"/></div>
+              <div><label class="label">Contact Address</label><input class="input" name="contact_address" value="${esc(s.contact_address)}"/></div>
+              <div><label class="label">Instagram URL</label><input class="input" name="social_instagram" value="${esc(s.social_instagram)}"/></div>
+              <div><label class="label">Facebook URL</label><input class="input" name="social_facebook" value="${esc(s.social_facebook)}"/></div>
+              <div><label class="label">YouTube URL</label><input class="input" name="social_youtube" value="${esc(s.social_youtube)}"/></div>
+              <div><label class="label">TikTok URL</label><input class="input" name="social_tiktok" value="${esc(s.social_tiktok)}"/></div>
+            </div>
+            <label style="font-size:13px"><input type="checkbox" name="announcement_enabled" ${s.announcement_enabled?'checked':''}/> Show top announcement bar</label>
+            <input type="hidden" name="checkout_url" value="${esc(s.checkout_url)}"/>
+            <div><button class="btn btn-primary">Save Settings</button></div>
+          </form>`;
+        const pk = document.getElementById('ac-pick'), hx = document.getElementById('ac-hex');
+        pk.oninput = () => hx.value = pk.value.toUpperCase();
+        hx.oninput = () => { if (/^#[0-9a-fA-F]{6}$/.test(hx.value)) pk.value = hx.value; };
+        root.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => { pk.value = hx.value = b.getAttribute('data-preset'); });
+        document.getElementById('set-form').onsubmit = async e => {
+          e.preventDefault();
+          const fd = Object.fromEntries(new FormData(e.target).entries());
+          fd.announcement_enabled = e.target.querySelector('[name="announcement_enabled"]').checked;
+          await api('/api/admin/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fd) });
+          toast('Settings saved + backup created'); location.reload();
+        };
+      }
+
+      async function viewBackups() {
+        const d = await api('/api/admin/backups');
+        root.innerHTML = `<div class="card" style="overflow:hidden">
+          ${d.backups.map((b, i) => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border)">
+            <div><strong>${esc(b.summary)}</strong> ${i===0?'<span class="pill" style="background:var(--accent-soft);color:var(--accent)">Latest</span>':''}<div style="font-size:12px;color:var(--ink-muted)">${new Date(b.created_at).toLocaleString()}</div></div>
+            <button type="button" class="btn btn-secondary btn-sm" data-restore="${b.id}">↺ Restore</button>
+          </div>`).join('')}
+        </div>`;
+        root.querySelectorAll('[data-restore]').forEach(b => b.onclick = async () => {
+          if (!confirm('Restore this content version? Current state will be backed up first.')) return;
+          const r = await api('/api/admin/backups', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backupId: Number(b.getAttribute('data-restore')) }) });
+          toast('Restored: ' + r.restoredSummary); viewBackups();
+        });
+      }
+
+      async function viewInbox() {
+        const d = await api('/api/admin/messages');
+        root.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:24px">
+            <div><h2 style="font-size:18px;margin-bottom:12px">Contact Messages (${d.messages.length})</h2>
+              ${d.messages.length ? d.messages.map(m => `<div class="card" style="padding:18px;margin-bottom:10px">
+                <div style="display:flex;justify-content:space-between;gap:10px"><strong>${esc(m.subject || '(No subject)')}</strong><button type="button" class="btn btn-secondary btn-sm" data-read="${m.id}" data-cur="${m.is_read}">${m.is_read?'Mark unread':'Mark read'}</button></div>
+                <div style="font-size:12px;color:var(--ink-muted)">${esc(m.name)} · ${esc(m.email)} · ${new Date(m.created_at).toLocaleString()}</div>
+                <p style="font-size:14px;margin-top:8px;white-space:pre-line">${esc(m.message)}</p>
+              </div>`).join('') : '<div class="card" style="padding:20px;color:var(--ink-muted)">No contact messages yet.</div>'}
+            </div>
+            <div><h2 style="font-size:18px;margin-bottom:12px">Free Letters to Santa (${d.letters.length})</h2>
+              <div class="grid-2">${d.letters.length ? d.letters.map(l => `<div class="card" style="padding:18px;font-size:13px"><strong>${esc(l.child_name)} ${l.age?'(age '+esc(l.age)+')':''}</strong><p style="margin-top:6px">${esc(l.wishlist)}</p></div>`).join('') : '<div class="card" style="padding:20px;color:var(--ink-muted)">No letters yet.</div>'}</div>
+            </div>
+          </div>`;
+        root.querySelectorAll('[data-read]').forEach(b => b.onclick = async () => {
+          await api('/api/admin/messages', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(b.getAttribute('data-read')), is_read: b.getAttribute('data-cur') !== '1' }) });
+          viewInbox();
+        });
+      }
+
+      renderTab();
+    })();
+  </script>
+<?php endif; ?>
+</body>
+</html>

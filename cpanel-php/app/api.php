@@ -1,0 +1,701 @@
+<?php
+declare(strict_types=1);
+
+function csv_cell(string $v): string {
+    if (preg_match('/^[=+\-@\t\r]/', $v)) $v = "'" . $v;
+    if (preg_match('/[",\n\r]/', $v)) return '"' . str_replace('"', '""', $v) . '"';
+    return $v;
+}
+
+function handle_api_request(string $path, string $method): never {
+    $pdo = db();
+
+    // ---- PUBLIC: POST /api/orders ----
+    if ($path === '/api/orders' && $method === 'POST') {
+        $rawPayload = $_POST['payload'] ?? null;
+        $data = is_string($rawPayload) ? json_decode($rawPayload, true) : get_json_input();
+        if (!is_array($data)) json_response(['error' => 'Invalid order payload'], 400);
+
+        $productId = (int)($data['productId'] ?? 0);
+        $parentName = trim((string)($data['parentName'] ?? ''));
+        $parentEmail = trim((string)($data['parentEmail'] ?? ''));
+        $specialMessage = trim((string)($data['specialMessage'] ?? ''));
+        $childrenRaw = is_array($data['children'] ?? null) ? $data['children'] : [];
+
+        $children = [];
+        foreach ($childrenRaw as $c) {
+            $name = trim((string)($c['name'] ?? ''));
+            if ($name !== '') {
+                $children[] = [
+                    'name' => mb_substr($name, 0, 80),
+                    'age' => mb_substr(trim((string)($c['age'] ?? '')), 0, 20),
+                    'note' => mb_substr(trim((string)($c['note'] ?? '')), 0, 300),
+                ];
+            }
+        }
+        if (count($children) < 1 || count($children) > 5) {
+            json_response(['error' => 'Please enter between 1 and 5 children.'], 400);
+        }
+        if ($parentName === '' || !filter_var($parentEmail, FILTER_VALIDATE_EMAIL)) {
+            json_response(['error' => 'Please provide a valid parent name and email.'], 400);
+        }
+
+        $ps = $pdo->prepare('SELECT * FROM products WHERE id = ? AND visible = 1');
+        $ps->execute([$productId]);
+        $product = $ps->fetch();
+        if (!$product) json_response(['error' => 'Selected package is unavailable.'], 400);
+
+        // ZERO SERVER PHOTO STORAGE: Read uploaded photos strictly in memory, validate magic bytes, attach to email, never write to disk!
+        $photoMeta = [];
+        $attachments = [];
+        if (!empty($_FILES['photos']['tmp_name'])) {
+            $tmpNames = (array)$_FILES['photos']['tmp_name'];
+            $origNames = (array)$_FILES['photos']['name'];
+            $sizes = (array)$_FILES['photos']['size'];
+            if (count($tmpNames) > 6) {
+                json_response(['error' => 'Maximum of 6 photos allowed.'], 400);
+            }
+            foreach ($tmpNames as $idx => $tmpPath) {
+                if (!$tmpPath || !is_uploaded_file($tmpPath)) continue;
+                $size = (int)($sizes[$idx] ?? 0);
+                if ($size <= 0 || $size > 5 * 1024 * 1024) {
+                    json_response(['error' => 'Each photo must be under 5 MB.'], 400);
+                }
+                $bytes = file_get_contents($tmpPath);
+                @unlink($tmpPath); // ensure temp file removed immediately
+                $mime = detect_image_mime((string)$bytes);
+                if (!$mime) {
+                    json_response(['error' => 'Only valid JPG, PNG, WebP, or GIF images are allowed.'], 400);
+                }
+                $safeName = preg_replace('/[^\w.\- ]/', '_', basename((string)($origNames[$idx] ?? 'photo.jpg')));
+                $photoMeta[] = ['originalName' => $safeName, 'sizeBytes' => strlen((string)$bytes), 'notStoredOnServer' => true];
+                $attachments[] = ['filename' => $safeName, 'contentType' => $mime, 'content' => $bytes];
+            }
+        }
+
+        $orderNumber = 'SR-' . gmdate('Y') . '-' . strtoupper(bin2hex(random_bytes(3)));
+        $stmt = $pdo->prepare('INSERT INTO orders (order_number, product_id, product_name, price, currency, children_json, special_message, photos_meta_json, parent_name, parent_email, status, payment_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        $stmt->execute([
+            $orderNumber, $product['id'], $product['name'], $product['price'], $product['currency'],
+            json_encode($children, JSON_UNESCAPED_UNICODE), $specialMessage,
+            json_encode($photoMeta, JSON_UNESCAPED_UNICODE), $parentName, $parentEmail,
+            'new', 'unpaid', gmdate('c'),
+        ]);
+        $orderId = (int)$pdo->lastInsertId();
+
+        $settings = get_settings();
+        $checkoutUrl = trim((string)($settings['checkout_url'] ?? ''));
+        $stripeMode = false;
+
+        $childNamesList = implode(', ', array_map(static fn($c) => $c['name'], $children));
+        $stripeRes = create_stripe_checkout_session([
+            'order_number' => $orderNumber,
+            'product_name' => $product['name'],
+            'price' => $product['price'],
+            'currency' => $product['currency'],
+            'parent_email' => $parentEmail,
+        ], $childNamesList);
+
+        if (!empty($stripeRes['enabled'])) {
+            if (empty($stripeRes['ok'])) {
+                json_response(['error' => 'Payment gateway error: ' . ($stripeRes['error'] ?? 'Could not start Stripe Checkout.')], 502);
+            }
+            $checkoutUrl = $stripeRes['url'];
+            $stripeMode = true;
+            $pdo->prepare("UPDATE orders SET payment_status = 'pending', stripe_session_id = ? WHERE id = ?")
+                ->execute([$stripeRes['id'], $orderId]);
+        }
+
+        // Send emails via native PHP mail() from noreply@santaroo.com.au
+        $childrenText = implode("\n", array_map(
+            static fn($c) => '- ' . $c['name'] . ($c['age'] ? " (age {$c['age']})" : '') . ($c['note'] ? " — {$c['note']}" : ''),
+            $children
+        ));
+        $adminInbox = trim((string)($settings['mail_admin_email'] ?: $settings['contact_email']));
+        if ($adminInbox !== '') {
+            send_santaroo_mail(
+                $adminInbox,
+                "[{$settings['site_name']}] New Order {$orderNumber} — {$product['name']}",
+                "New Santaroo order received!\n\nOrder #: {$orderNumber}\nPackage: {$product['name']} ({$product['currency']} {$product['price']})\nParent: {$parentName} <{$parentEmail}>\n\nChildren:\n{$childrenText}\n\nSpecial Instructions:\n" . ($specialMessage ?: '(none)') . "\n\nPhotos attached: " . count($attachments) . " (zero server storage — discarded immediately after sending).",
+                $parentEmail,
+                $attachments
+            );
+        }
+        send_santaroo_mail(
+            $parentEmail,
+            "We received your {$settings['site_name']} order ({$orderNumber})",
+            "Hi {$parentName},\n\nThank you for ordering from {$settings['site_name']}!\n\nOrder Reference: {$orderNumber}\nPackage: {$product['name']} (" . format_money((float)$product['price'], (string)$product['currency']) . ")\nChildren: {$childNamesList}\n\nPrivacy Guarantee: Any photos or videos you send us are never saved on our servers and are never disclosed publicly — not even as testimonials.\n\nWarm holiday wishes,\n{$settings['site_name']} Team"
+        );
+        unset($attachments); // release RAM immediately
+
+        json_response(['id' => $orderId, 'orderNumber' => $orderNumber, 'checkoutUrl' => $checkoutUrl, 'stripeMode' => $stripeMode], 201);
+    }
+
+    // ---- PUBLIC: POST /api/letters ----
+    if ($path === '/api/letters' && $method === 'POST') {
+        $d = get_json_input();
+        $childName = trim((string)($d['childName'] ?? ''));
+        $wishlist = trim((string)($d['wishlist'] ?? ''));
+        $age = trim((string)($d['age'] ?? ''));
+        $goodDeed = trim((string)($d['goodDeed'] ?? ''));
+        $parentEmail = trim((string)($d['parentEmail'] ?? ''));
+        if ($childName === '' || $wishlist === '') {
+            json_response(['error' => "Please enter the child's name and Christmas wishes."], 400);
+        }
+        if ($parentEmail !== '' && !filter_var($parentEmail, FILTER_VALIDATE_EMAIL)) {
+            json_response(['error' => 'Please enter a valid parent email address.'], 400);
+        }
+        $pdo->prepare('INSERT INTO letters (child_name, age, good_deed, wishlist, parent_email, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$childName, $age, $goodDeed, $wishlist, $parentEmail, gmdate('c')]);
+
+        if ($parentEmail !== '') {
+            $s = get_settings();
+            send_santaroo_mail(
+                $parentEmail,
+                "{$childName}'s Letter to Santa — {$s['site_name']}",
+                "Here is a keepsake copy of {$childName}'s letter sent to Santa via {$s['site_name']}:\n\nGood deed: " . ($goodDeed ?: 'Spreading holiday cheer!') . "\nChristmas wishes:\n{$wishlist}\n\nWarm holiday wishes,\n{$s['site_name']}"
+            );
+        }
+        json_response(['ok' => true], 201);
+    }
+
+    // ---- PUBLIC: POST /api/contact ----
+    if ($path === '/api/contact' && $method === 'POST') {
+        $d = get_json_input();
+        $name = trim((string)($d['name'] ?? ''));
+        $email = trim((string)($d['email'] ?? ''));
+        $subject = trim((string)($d['subject'] ?? ''));
+        $message = trim((string)($d['message'] ?? ''));
+        if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($message) < 5) {
+            json_response(['error' => 'Please enter your name, valid email, and message.'], 400);
+        }
+        $pdo->prepare('INSERT INTO contact_messages (name, email, subject, message, created_at) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$name, $email, $subject, $message, gmdate('c')]);
+
+        $s = get_settings();
+        $adminInbox = trim((string)($s['mail_admin_email'] ?: $s['contact_email']));
+        if ($adminInbox !== '') {
+            send_santaroo_mail($adminInbox, "[{$s['site_name']} Contact] " . ($subject ?: 'New message'), "From: {$name} <{$email}>\n\n{$message}", $email);
+        }
+        json_response(['ok' => true], 201);
+    }
+
+    // ---- STRIPE WEBHOOK: POST /api/webhooks/stripe ----
+    if ($path === '/api/webhooks/stripe' && $method === 'POST') {
+        $settings = get_settings();
+        $whSec = decrypt_secret($settings['stripe_webhook_sec_enc'] ?? '');
+        $payload = file_get_contents('php://input') ?: '';
+        $sig = $_SERVER['HTTP_STRIPE_SIGNATURE'] ?? '';
+        $event = verify_stripe_webhook($payload, $sig, $whSec);
+        if (!$event) json_response(['error' => 'Invalid Stripe webhook signature'], 400);
+
+        $type = $event['type'] ?? '';
+        if ($type === 'checkout.session.completed') {
+            $obj = $event['data']['object'] ?? [];
+            $orderNum = $obj['metadata']['orderNumber'] ?? $obj['client_reference_id'] ?? '';
+            if ($orderNum !== '') {
+                $pdo->prepare("UPDATE orders SET payment_status = 'paid', stripe_session_id = ? WHERE order_number = ?")
+                    ->execute([(string)($obj['id'] ?? ''), $orderNum]);
+                $o = $pdo->prepare('SELECT * FROM orders WHERE order_number = ?');
+                $o->execute([$orderNum]);
+                if ($ord = $o->fetch()) {
+                    send_santaroo_mail($ord['parent_email'], "Payment confirmed — {$settings['site_name']} ({$orderNum})", "Hi {$ord['parent_name']},\n\nYour payment for order {$orderNum} ({$ord['product_name']}) has been confirmed! Our workshop will begin crafting your personalized greeting.\n\nWarm holiday wishes,\n{$settings['site_name']}");
+                }
+            }
+        }
+        json_response(['received' => true]);
+    }
+
+    // ---- ADMIN AUTH: POST /api/admin/login ----
+    if ($path === '/api/admin/login' && $method === 'POST') {
+        $d = get_json_input();
+        $email = strtolower(trim((string)($d['email'] ?? '')));
+        $password = (string)($d['password'] ?? '');
+        $ip = get_client_ip();
+
+        $windowStart = time() - 900;
+        $rl = $pdo->prepare('SELECT COUNT(*) FROM login_attempts WHERE success = 0 AND attempted_at >= ? AND (ip = ? OR email = ?)');
+        $rl->execute([$windowStart, $ip, $email]);
+        if ((int)$rl->fetchColumn() >= 5) {
+            header('Retry-After: 900');
+            json_response(['error' => 'Too many failed login attempts. Please wait 15 minutes.'], 429);
+        }
+
+        $uStmt = $pdo->prepare('SELECT * FROM admin_users WHERE email = ?');
+        $uStmt->execute([$email]);
+        $user = $uStmt->fetch();
+        $valid = $user && password_verify($password, (string)$user['password_hash']);
+
+        $pdo->prepare('INSERT INTO login_attempts (ip, email, success, attempted_at) VALUES (?, ?, ?, ?)')
+            ->execute([$ip, $email, $valid ? 1 : 0, time()]);
+
+        if (!$valid) json_response(['error' => 'Invalid email or password.'], 401);
+
+        $rawToken = bin2hex(random_bytes(32));
+        $csrf = bin2hex(random_bytes(24));
+        $tokenHash = hash_hmac('sha256', $rawToken, SANTAROO_APP_SECRET);
+        $expires = time() + 7 * 86400;
+
+        $pdo->prepare('INSERT INTO admin_sessions (token_hash, csrf_token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$tokenHash, $csrf, $user['id'], $expires, gmdate('c')]);
+        set_admin_cookie($rawToken, $expires);
+
+        json_response(['ok' => true, 'email' => $user['email'], 'csrfToken' => $csrf]);
+    }
+
+    if ($path === '/api/admin/logout' && $method === 'POST') {
+        $sess = require_admin_api(true);
+        $pdo->prepare('DELETE FROM admin_sessions WHERE id = ?')->execute([$sess['id']]);
+        set_admin_cookie('', time() - 3600);
+        json_response(['ok' => true]);
+    }
+
+    // ---- ADMIN DASHBOARD ----
+    if ($path === '/api/admin/dashboard' && $method === 'GET') {
+        require_admin_api(false);
+        $orders = $pdo->query('SELECT status, price, currency FROM orders')->fetchAll();
+        $recent = $pdo->query('SELECT * FROM orders ORDER BY id DESC LIMIT 8')->fetchAll();
+        $unread = (int)$pdo->query('SELECT COUNT(*) FROM contact_messages WHERE is_read = 0')->fetchColumn();
+        $letters = (int)$pdo->query('SELECT COUNT(*) FROM letters')->fetchColumn();
+
+        $rev = [];
+        $newCount = 0; $prodCount = 0; $delivCount = 0;
+        foreach ($orders as $o) {
+            if ($o['status'] === 'new') $newCount++;
+            if ($o['status'] === 'in_production') $prodCount++;
+            if ($o['status'] === 'delivered') $delivCount++;
+            if ($o['status'] !== 'refunded') {
+                $c = $o['currency'] ?: 'AUD';
+                $rev[$c] = ($rev[$c] ?? 0) + (float)$o['price'];
+            }
+        }
+        json_response([
+            'totalOrders' => count($orders),
+            'newOrders' => $newCount,
+            'inProduction' => $prodCount,
+            'delivered' => $delivCount,
+            'revenueByCurrency' => $rev,
+            'unreadMessages' => $unread,
+            'letterCount' => $letters,
+            'recentOrders' => $recent,
+        ]);
+    }
+
+    // ---- ADMIN ORDERS ----
+    if ($path === '/api/admin/orders' && $method === 'GET') {
+        require_admin_api(false);
+        $status = trim((string)($_GET['status'] ?? ''));
+        $search = trim((string)($_GET['search'] ?? ''));
+        $format = trim((string)($_GET['format'] ?? 'json'));
+
+        $where = [];
+        $params = [];
+        if ($status !== '' && $status !== 'all') {
+            $where[] = 'status = ?';
+            $params[] = $status;
+        }
+        if ($search !== '') {
+            $where[] = '(order_number LIKE ? OR parent_name LIKE ? OR parent_email LIKE ? OR product_name LIKE ? OR children_json LIKE ?)';
+            $like = '%' . $search . '%';
+            array_push($params, $like, $like, $like, $like, $like);
+        }
+        $sql = 'SELECT * FROM orders' . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY id DESC';
+        $st = $pdo->prepare($sql);
+        $st->execute($params);
+        $orders = $st->fetchAll();
+
+        if ($format === 'csv') {
+            header('Content-Type: text/csv; charset=utf-8');
+            header('Content-Disposition: attachment; filename="santaroo-orders-' . gmdate('Y-m-d') . '.csv"');
+            echo "Order Number,Date,Status,Payment Status,Package,Price,Currency,Parent Name,Parent Email,Children,Special Message,Internal Notes\r\n";
+            foreach ($orders as $o) {
+                $kids = json_decode((string)$o['children_json'], true) ?: [];
+                $kidStr = implode('; ', array_map(static fn($c) => $c['name'] . (!empty($c['age']) ? " ({$c['age']})" : ''), $kids));
+                echo implode(',', array_map('csv_cell', [
+                    $o['order_number'], $o['created_at'], $o['status'], $o['payment_status'],
+                    $o['product_name'], (string)$o['price'], $o['currency'], $o['parent_name'],
+                    $o['parent_email'], $kidStr, $o['special_message'], $o['internal_notes'],
+                ])) . "\r\n";
+            }
+            exit;
+        }
+        json_response(['orders' => $orders]);
+    }
+
+    if (preg_match('#^/api/admin/orders/(\d+)$#', $path, $m)) {
+        require_admin_api();
+        $id = (int)$m[1];
+        if ($method === 'PATCH') {
+            $d = get_json_input();
+            $allowed = ['new', 'in_production', 'delivered', 'refunded'];
+            $status = in_array($d['status'] ?? '', $allowed, true) ? $d['status'] : null;
+            $notes = isset($d['internal_notes']) ? (string)$d['internal_notes'] : null;
+            if ($status !== null) {
+                $pdo->prepare('UPDATE orders SET status = ? WHERE id = ?')->execute([$status, $id]);
+            }
+            if ($notes !== null) {
+                $pdo->prepare('UPDATE orders SET internal_notes = ? WHERE id = ?')->execute([$notes, $id]);
+            }
+            $st = $pdo->prepare('SELECT * FROM orders WHERE id = ?');
+            $st->execute([$id]);
+            json_response(['order' => $st->fetch()]);
+        }
+        if ($method === 'DELETE') {
+            $pdo->prepare('DELETE FROM orders WHERE id = ?')->execute([$id]);
+            json_response(['ok' => true]);
+        }
+    }
+
+    // ---- ADMIN CONTENT ----
+    if ($path === '/api/admin/content') {
+        require_admin_api();
+        if ($method === 'GET') {
+            json_response([
+                'content' => get_content_bundle(),
+                'products' => $pdo->query('SELECT * FROM products ORDER BY sort_order ASC, id ASC')->fetchAll(),
+                'faqs' => $pdo->query('SELECT * FROM faqs ORDER BY sort_order ASC, id ASC')->fetchAll(),
+                'testimonials' => $pdo->query('SELECT * FROM testimonials ORDER BY sort_order ASC, id ASC')->fetchAll(),
+                'stats' => $pdo->query('SELECT * FROM stats ORDER BY sort_order ASC, id ASC')->fetchAll(),
+            ]);
+        }
+        if ($method === 'PUT') {
+            $d = get_json_input();
+            $key = (string)($d['sectionKey'] ?? '');
+            $defaults = default_content_en();
+            if (!isset($defaults[$key]) || !is_array($d['data'] ?? null)) {
+                json_response(['error' => 'Invalid content section'], 400);
+            }
+            create_content_backup($pdo, "Before editing {$key}");
+            $pdo->prepare('INSERT INTO content_sections (section_key, data_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(section_key) DO UPDATE SET data_json=excluded.data_json, updated_at=excluded.updated_at')
+                ->execute([$key, json_encode($d['data'], JSON_UNESCAPED_UNICODE), gmdate('c')]);
+            json_response(['ok' => true]);
+        }
+    }
+
+    // ---- ADMIN PRODUCTS ----
+    if ($path === '/api/admin/products') {
+        require_admin_api();
+        if ($method === 'POST') {
+            $d = get_json_input();
+            create_content_backup($pdo, 'Before adding product');
+            $count = (int)$pdo->query('SELECT COUNT(*) FROM products')->fetchColumn();
+            $slug = preg_replace('/[^a-z0-9-]+/', '-', strtolower(trim((string)($d['slug'] ?? 'pkg-' . time()))));
+            $pdo->prepare('INSERT INTO products (slug, name, description, badge, features_json, price, currency, visible, featured, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([
+                    $slug, trim((string)($d['name'] ?? 'New Package')), trim((string)($d['description'] ?? '')),
+                    trim((string)($d['badge'] ?? '')), json_encode($d['features'] ?? [], JSON_UNESCAPED_UNICODE),
+                    (float)($d['price'] ?? 19), strtoupper(trim((string)($d['currency'] ?? 'AUD'))),
+                    !empty($d['visible']) ? 1 : 0, !empty($d['featured']) ? 1 : 0, $count,
+                ]);
+            json_response(['ok' => true], 201);
+        }
+        if ($method === 'PUT') {
+            $d = get_json_input();
+            if (isset($d['orderedIds']) && is_array($d['orderedIds'])) {
+                create_content_backup($pdo, 'Before reordering products');
+                $st = $pdo->prepare('UPDATE products SET sort_order = ? WHERE id = ?');
+                foreach (array_values($d['orderedIds']) as $idx => $pid) $st->execute([$idx, (int)$pid]);
+                json_response(['ok' => true]);
+            }
+            create_content_backup($pdo, 'Before editing product ' . ($d['name'] ?? ''));
+            $pdo->prepare('UPDATE products SET slug=?, name=?, description=?, badge=?, features_json=?, price=?, currency=?, visible=?, featured=? WHERE id=?')
+                ->execute([
+                    trim((string)$d['slug']), trim((string)$d['name']), trim((string)$d['description']),
+                    trim((string)($d['badge'] ?? '')), json_encode($d['features'] ?? [], JSON_UNESCAPED_UNICODE),
+                    (float)$d['price'], strtoupper(trim((string)$d['currency'])),
+                    !empty($d['visible']) ? 1 : 0, !empty($d['featured']) ? 1 : 0, (int)$d['id'],
+                ]);
+            json_response(['ok' => true]);
+        }
+        if ($method === 'DELETE') {
+            $id = (int)($_GET['id'] ?? 0);
+            create_content_backup($pdo, 'Before deleting product');
+            $pdo->prepare('DELETE FROM products WHERE id = ?')->execute([$id]);
+            json_response(['ok' => true]);
+        }
+    }
+
+    // ---- ADMIN FAQS ----
+    if ($path === '/api/admin/faqs') {
+        require_admin_api();
+        if ($method === 'POST') {
+            $d = get_json_input();
+            create_content_backup($pdo, 'Before adding FAQ');
+            $count = (int)$pdo->query('SELECT COUNT(*) FROM faqs')->fetchColumn();
+            $pdo->prepare('INSERT INTO faqs (question, answer, visible, sort_order) VALUES (?, ?, ?, ?)')
+                ->execute([trim((string)($d['question'] ?? 'New question?')), trim((string)($d['answer'] ?? 'Answer here.')), 1, $count]);
+            json_response(['ok' => true], 201);
+        }
+        if ($method === 'PUT') {
+            $d = get_json_input();
+            if (isset($d['orderedIds']) && is_array($d['orderedIds'])) {
+                create_content_backup($pdo, 'Before reordering FAQs');
+                $st = $pdo->prepare('UPDATE faqs SET sort_order = ? WHERE id = ?');
+                foreach (array_values($d['orderedIds']) as $idx => $fid) $st->execute([$idx, (int)$fid]);
+                json_response(['ok' => true]);
+            }
+            create_content_backup($pdo, 'Before editing FAQ');
+            $pdo->prepare('UPDATE faqs SET question=?, answer=?, visible=? WHERE id=?')
+                ->execute([trim((string)$d['question']), trim((string)$d['answer']), !empty($d['visible']) ? 1 : 0, (int)$d['id']]);
+            json_response(['ok' => true]);
+        }
+        if ($method === 'DELETE') {
+            $id = (int)($_GET['id'] ?? 0);
+            create_content_backup($pdo, 'Before deleting FAQ');
+            $pdo->prepare('DELETE FROM faqs WHERE id = ?')->execute([$id]);
+            json_response(['ok' => true]);
+        }
+    }
+
+    // ---- ADMIN TESTIMONIALS & STATS ----
+    if ($path === '/api/admin/testimonials') {
+        require_admin_api();
+        if ($method === 'POST') {
+            $d = get_json_input();
+            create_content_backup($pdo, 'Before adding testimonial');
+            $count = (int)$pdo->query('SELECT COUNT(*) FROM testimonials')->fetchColumn();
+            $pdo->prepare('INSERT INTO testimonials (author_name, author_location, rating, quote, visible, sort_order) VALUES (?, ?, ?, ?, ?, ?)')
+                ->execute([trim((string)($d['author_name'] ?? 'Parent')), trim((string)($d['author_location'] ?? '')), max(1, min(5, (int)($d['rating'] ?? 5))), trim((string)($d['quote'] ?? '')), 1, $count]);
+            json_response(['ok' => true], 201);
+        }
+        if ($method === 'PUT') {
+            $d = get_json_input();
+            create_content_backup($pdo, 'Before editing testimonial');
+            $pdo->prepare('UPDATE testimonials SET author_name=?, author_location=?, rating=?, quote=?, visible=? WHERE id=?')
+                ->execute([trim((string)$d['author_name']), trim((string)($d['author_location'] ?? '')), max(1, min(5, (int)$d['rating'])), trim((string)$d['quote']), !empty($d['visible']) ? 1 : 0, (int)$d['id']]);
+            json_response(['ok' => true]);
+        }
+        if ($method === 'DELETE') {
+            create_content_backup($pdo, 'Before deleting testimonial');
+            $pdo->prepare('DELETE FROM testimonials WHERE id = ?')->execute([(int)($_GET['id'] ?? 0)]);
+            json_response(['ok' => true]);
+        }
+    }
+
+    if ($path === '/api/admin/stats') {
+        require_admin_api();
+        if ($method === 'POST') {
+            $d = get_json_input();
+            create_content_backup($pdo, 'Before adding stat');
+            $count = (int)$pdo->query('SELECT COUNT(*) FROM stats')->fetchColumn();
+            $pdo->prepare('INSERT INTO stats (value, label, visible, sort_order) VALUES (?, ?, ?, ?)')
+                ->execute([trim((string)($d['value'] ?? '100%')), trim((string)($d['label'] ?? 'Label')), 1, $count]);
+            json_response(['ok' => true], 201);
+        }
+        if ($method === 'PUT') {
+            $d = get_json_input();
+            create_content_backup($pdo, 'Before editing stat');
+            $pdo->prepare('UPDATE stats SET value=?, label=?, visible=? WHERE id=?')
+                ->execute([trim((string)$d['value']), trim((string)$d['label']), !empty($d['visible']) ? 1 : 0, (int)$d['id']]);
+            json_response(['ok' => true]);
+        }
+        if ($method === 'DELETE') {
+            create_content_backup($pdo, 'Before deleting stat');
+            $pdo->prepare('DELETE FROM stats WHERE id = ?')->execute([(int)($_GET['id'] ?? 0)]);
+            json_response(['ok' => true]);
+        }
+    }
+
+    // ---- ADMIN MEDIA LIBRARY ----
+    if ($path === '/api/admin/media') {
+        require_admin_api();
+        if ($method === 'GET') {
+            json_response(['files' => $pdo->query('SELECT * FROM media_files ORDER BY id DESC')->fetchAll()]);
+        }
+        if ($method === 'POST') {
+            if (empty($_FILES['file']['tmp_name']) || !is_uploaded_file($_FILES['file']['tmp_name'])) {
+                json_response(['error' => 'Please choose an image file.'], 400);
+            }
+            $size = (int)$_FILES['file']['size'];
+            if ($size <= 0 || $size > 5 * 1024 * 1024) json_response(['error' => 'Image exceeds 5 MB limit.'], 400);
+            $bytes = file_get_contents($_FILES['file']['tmp_name']);
+            $mime = detect_image_mime((string)$bytes);
+            $extMap = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
+            if (!$mime || !isset($extMap[$mime])) json_response(['error' => 'Only valid JPG, PNG, WebP, or GIF images allowed.'], 400);
+
+            $safeName = time() . '-' . bin2hex(random_bytes(6)) . '.' . $extMap[$mime];
+            if (!is_dir(UPLOADS_DIR)) mkdir(UPLOADS_DIR, 0755, true);
+            file_put_contents(UPLOADS_DIR . '/' . $safeName, $bytes);
+            $url = '/uploads/' . $safeName;
+            $orig = preg_replace('/[^\w.\- ]/', '_', basename((string)$_FILES['file']['name']));
+            $pdo->prepare('INSERT INTO media_files (filename, original_name, mime_type, size_bytes, url, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+                ->execute([$safeName, $orig, $mime, $size, $url, gmdate('c')]);
+            if (($_POST['setAsLogo'] ?? '') === 'true') {
+                create_content_backup($pdo, 'Before updating logo');
+                $pdo->prepare("UPDATE site_settings SET logo_url = ?, updated_at = ? WHERE id = 'singleton'")->execute([$url, gmdate('c')]);
+            }
+            json_response(['ok' => true, 'url' => $url], 201);
+        }
+        if ($method === 'DELETE') {
+            $id = (int)($_GET['id'] ?? 0);
+            $st = $pdo->prepare('SELECT * FROM media_files WHERE id = ?');
+            $st->execute([$id]);
+            if ($f = $st->fetch()) {
+                @unlink(UPLOADS_DIR . '/' . basename((string)$f['filename']));
+                $pdo->prepare('DELETE FROM media_files WHERE id = ?')->execute([$id]);
+            }
+            json_response(['ok' => true]);
+        }
+    }
+
+    // ---- ADMIN SETTINGS ----
+    if ($path === '/api/admin/settings') {
+        require_admin_api();
+        if ($method === 'GET') {
+            $s = get_settings();
+            unset($s['stripe_secret_key_enc'], $s['stripe_webhook_sec_enc']);
+            json_response(['settings' => $s]);
+        }
+        if ($method === 'PUT') {
+            $d = get_json_input();
+            create_content_backup($pdo, 'Before updating site settings');
+            $pdo->prepare("UPDATE site_settings SET site_name=?, logo_url=?, accent_color=?, checkout_url=?, analytics_id=?, countdown_deadline=?, announcement_enabled=?, sample_video_url=?, contact_email=?, contact_phone=?, contact_address=?, social_instagram=?, social_facebook=?, social_youtube=?, social_tiktok=?, updated_at=? WHERE id='singleton'")
+                ->execute([
+                    trim((string)($d['site_name'] ?? 'Santaroo')),
+                    trim((string)($d['logo_url'] ?? '/brand/santaroo-logo.svg')),
+                    normalize_hex((string)($d['accent_color'] ?? '#DD070F')),
+                    trim((string)($d['checkout_url'] ?? '')),
+                    trim((string)($d['analytics_id'] ?? '')),
+                    trim((string)($d['countdown_deadline'] ?? '')),
+                    !empty($d['announcement_enabled']) ? 1 : 0,
+                    trim((string)($d['sample_video_url'] ?? '')),
+                    trim((string)($d['contact_email'] ?? '')),
+                    trim((string)($d['contact_phone'] ?? '')),
+                    trim((string)($d['contact_address'] ?? '')),
+                    trim((string)($d['social_instagram'] ?? '')),
+                    trim((string)($d['social_facebook'] ?? '')),
+                    trim((string)($d['social_youtube'] ?? '')),
+                    trim((string)($d['social_tiktok'] ?? '')),
+                    gmdate('c'),
+                ]);
+            json_response(['ok' => true]);
+        }
+    }
+
+    // ---- ADMIN INTEGRATIONS (STRIPE + NATIVE PHP MAIL) ----
+    if ($path === '/api/admin/integrations') {
+        require_admin_api();
+        if ($method === 'GET') {
+            $s = get_settings();
+            json_response([
+                'stripe' => [
+                    'stripeEnabled' => (bool)$s['stripe_enabled'],
+                    'stripePublishableKey' => $s['stripe_publishable_key'],
+                    'hasStripeSecretKey' => !empty($s['stripe_secret_key_enc']),
+                    'stripeSecretKeyMasked' => mask_secret($s['stripe_secret_key_enc']),
+                    'hasStripeWebhookSecret' => !empty($s['stripe_webhook_sec_enc']),
+                    'stripeWebhookSecretMasked' => mask_secret($s['stripe_webhook_sec_enc']),
+                    'checkoutUrl' => $s['checkout_url'],
+                    'webhookEndpointUrl' => get_base_url() . '/api/webhooks/stripe',
+                ],
+                'mail' => [
+                    'mailEnabled' => (bool)$s['mail_enabled'],
+                    'mailFromName' => $s['mail_from_name'] ?: 'Santaroo',
+                    'mailFromEmail' => $s['mail_from_email'] ?: 'noreply@santaroo.com.au',
+                    'mailAdminEmail' => $s['mail_admin_email'] ?: $s['contact_email'],
+                ],
+            ]);
+        }
+        if ($method === 'PUT') {
+            $d = get_json_input();
+            $cur = get_settings();
+
+            $pk = isset($d['stripePublishableKey']) ? trim((string)$d['stripePublishableKey']) : $cur['stripe_publishable_key'];
+            if ($pk !== '' && !str_starts_with($pk, 'pk_test_') && !str_starts_with($pk, 'pk_live_')) {
+                json_response(['error' => 'Publishable key must start with pk_test_ or pk_live_.'], 400);
+            }
+            $skPlain = trim((string)($d['stripeSecretKey'] ?? ''));
+            if ($skPlain !== '' && !str_starts_with($skPlain, 'sk_test_') && !str_starts_with($skPlain, 'sk_live_') && !str_starts_with($skPlain, 'rk_')) {
+                json_response(['error' => 'Secret key must start with sk_test_, sk_live_, or rk_.'], 400);
+            }
+            $nextSkEnc = !empty($d['clearStripeSecretKey']) ? '' : ($skPlain !== '' ? encrypt_secret($skPlain) : $cur['stripe_secret_key_enc']);
+            $whPlain = trim((string)($d['stripeWebhookSecret'] ?? ''));
+            $nextWhEnc = !empty($d['clearStripeWebhookSecret']) ? '' : ($whPlain !== '' ? encrypt_secret($whPlain) : $cur['stripe_webhook_sec_enc']);
+
+            $stripeEnabled = isset($d['stripeEnabled']) ? (bool)$d['stripeEnabled'] : (bool)$cur['stripe_enabled'];
+            if ($stripeEnabled && $nextSkEnc === '') {
+                json_response(['error' => 'Please enter a Stripe Secret Key before enabling Stripe Gateway.'], 400);
+            }
+
+            $mailFromEmail = isset($d['mailFromEmail']) ? trim((string)$d['mailFromEmail']) : $cur['mail_from_email'];
+            if (!filter_var($mailFromEmail, FILTER_VALIDATE_EMAIL)) {
+                json_response(['error' => 'Please enter a valid Sender Email address.'], 400);
+            }
+
+            $pdo->prepare("UPDATE site_settings SET stripe_enabled=?, stripe_publishable_key=?, stripe_secret_key_enc=?, stripe_webhook_sec_enc=?, checkout_url=?, mail_enabled=?, mail_from_name=?, mail_from_email=?, mail_admin_email=?, updated_at=? WHERE id='singleton'")
+                ->execute([
+                    $stripeEnabled ? 1 : 0,
+                    $pk,
+                    $nextSkEnc,
+                    $nextWhEnc,
+                    isset($d['checkoutUrl']) ? trim((string)$d['checkoutUrl']) : $cur['checkout_url'],
+                    isset($d['mailEnabled']) ? ((bool)$d['mailEnabled'] ? 1 : 0) : (int)$cur['mail_enabled'],
+                    isset($d['mailFromName']) ? trim((string)$d['mailFromName']) : $cur['mail_from_name'],
+                    $mailFromEmail,
+                    isset($d['mailAdminEmail']) ? trim((string)$d['mailAdminEmail']) : $cur['mail_admin_email'],
+                    gmdate('c'),
+                ]);
+            json_response(['ok' => true]);
+        }
+    }
+
+    if ($path === '/api/admin/test-stripe' && $method === 'POST') {
+        require_admin_api();
+        $d = get_json_input();
+        $cur = get_settings();
+        $key = trim((string)($d['stripeSecretKey'] ?? '')) ?: decrypt_secret($cur['stripe_secret_key_enc'] ?? '');
+        if ($key === '') json_response(['error' => 'No Stripe Secret Key configured to test.'], 400);
+        $res = stripe_request('GET', '/v1/balance', $key);
+        if (!$res['ok']) json_response(['error' => 'Stripe rejected key: ' . $res['error']], 400);
+        $mode = str_starts_with($key, 'sk_live_') ? 'Live Mode' : 'Test Mode';
+        json_response(['ok' => true, 'mode' => $mode]);
+    }
+
+    if ($path === '/api/admin/test-email' && $method === 'POST') {
+        require_admin_api();
+        $d = get_json_input();
+        $to = trim((string)($d['to'] ?? ''));
+        $s = get_settings();
+        $res = send_santaroo_mail(
+            $to,
+            "[{$s['site_name']}] Test email from " . ($s['mail_from_email'] ?: 'noreply@santaroo.com.au'),
+            "Hello!\n\nThis test email confirms native PHP mail() is working on your hosting server.\nSender: {$s['mail_from_name']} <{$s['mail_from_email']}>\nTime: " . gmdate('c'),
+            null,
+            [],
+            true
+        );
+        if (!$res['sent']) json_response(['error' => $res['reason'] ?? 'Failed to send email'], 400);
+        json_response(['ok' => true, 'from' => $res['from']]);
+    }
+
+    // ---- ADMIN BACKUPS ----
+    if ($path === '/api/admin/backups') {
+        require_admin_api();
+        if ($method === 'GET') {
+            json_response(['backups' => $pdo->query('SELECT id, summary, created_at FROM content_backups ORDER BY id DESC LIMIT 20')->fetchAll()]);
+        }
+        if ($method === 'POST') {
+            $d = get_json_input();
+            $restored = restore_content_backup($pdo, (int)($d['backupId'] ?? 0));
+            json_response(['ok' => true, 'restoredSummary' => $restored]);
+        }
+    }
+
+    // ---- ADMIN MESSAGES & LETTERS ----
+    if ($path === '/api/admin/messages') {
+        require_admin_api();
+        if ($method === 'GET') {
+            json_response([
+                'messages' => $pdo->query('SELECT * FROM contact_messages ORDER BY id DESC LIMIT 50')->fetchAll(),
+                'letters' => $pdo->query('SELECT * FROM letters ORDER BY id DESC LIMIT 50')->fetchAll(),
+            ]);
+        }
+        if ($method === 'PATCH') {
+            $d = get_json_input();
+            $pdo->prepare('UPDATE contact_messages SET is_read = ? WHERE id = ?')->execute([!empty($d['is_read']) ? 1 : 0, (int)($d['id'] ?? 0)]);
+            json_response(['ok' => true]);
+        }
+    }
+
+    json_response(['error' => 'Not found'], 404);
+}

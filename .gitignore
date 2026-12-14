@@ -35,6 +35,9 @@ prisma/*.db-wal
 
 # Uploaded files
 /storage/uploads/
+/cpanel-php/data/*.sqlite*
+/cpanel-php/uploads/*
+/santaroo-cpanel.zip
 
 # TypeScript
 *.tsbuildinfo
