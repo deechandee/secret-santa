@@ -389,6 +389,16 @@ function init_schema_and_seed(PDO $pdo): void {
             k TEXT PRIMARY KEY,
             v TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS page_views (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            date_key TEXT NOT NULL,
+            path TEXT NOT NULL,
+            visitor_hash TEXT NOT NULL,
+            referrer_host TEXT NOT NULL DEFAULT 'Direct',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_pv_date ON page_views(date_key);
+        CREATE INDEX IF NOT EXISTS idx_pv_visitor ON page_views(visitor_hash);
     ");
 
     $now = gmdate('c');
@@ -771,4 +781,107 @@ function verify_order_pay_sig(string $orderNumber, string $sig): bool {
     if ($orderNumber === '' || $sig === '') return false;
     $expected = hash_hmac('sha256', 'pay:' . $orderNumber, SANTAROO_APP_SECRET);
     return hash_equals($expected, $sig);
+}
+
+function record_site_visit(PDO $pdo, string $path): void {
+    try {
+        $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+        if ($ua === '' || preg_match('/bot|crawl|spider|slurp|bingpreview|facebookexternalhit|lighthouse|headless|curl|wget|python|uptime|pingdom|monitoring/i', $ua)) {
+            return;
+        }
+        $ip = (string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? '');
+        if (str_contains($ip, ',')) {
+            $ip = trim(explode(',', $ip)[0]);
+        }
+        $dateKey = gmdate('Y-m-d');
+        $visitorHash = substr(hash_hmac('sha256', $dateKey . '|' . $ip . '|' . substr($ua, 0, 120), SANTAROO_APP_SECRET), 0, 24);
+
+        $refHost = 'Direct';
+        $ref = trim((string)($_SERVER['HTTP_REFERER'] ?? ''));
+        if ($ref !== '') {
+            $parsed = parse_url($ref, PHP_URL_HOST);
+            if (is_string($parsed) && $parsed !== '') {
+                $cleanHost = strtolower(preg_replace('/^www\./i', '', $parsed));
+                $selfHost = strtolower(preg_replace('/^www\./i', '', (string)($_SERVER['HTTP_HOST'] ?? 'santaroo.com.au')));
+                if ($cleanHost !== '' && $cleanHost !== $selfHost) {
+                    $refHost = substr($cleanHost, 0, 80);
+                }
+            }
+        }
+
+        $cleanPath = $path === '' ? '/' : substr($path, 0, 120);
+        $pdo->prepare('INSERT INTO page_views (date_key, path, visitor_hash, referrer_host, created_at) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$dateKey, $cleanPath, $visitorHash, $refHost, gmdate('c')]);
+    } catch (Throwable $e) {
+        // Never interrupt public page rendering
+    }
+}
+
+function get_site_reach_stats(PDO $pdo): array {
+    $today = gmdate('Y-m-d');
+    $d7 = gmdate('Y-m-d', time() - 6 * 86400);
+    $d14 = gmdate('Y-m-d', time() - 13 * 86400);
+    $d30 = gmdate('Y-m-d', time() - 29 * 86400);
+
+    $totals = $pdo->query('SELECT COUNT(*) AS views, COUNT(DISTINCT visitor_hash) AS visitors FROM page_views')->fetch() ?: ['views' => 0, 'visitors' => 0];
+
+    $stToday = $pdo->prepare('SELECT COUNT(*) AS views, COUNT(DISTINCT visitor_hash) AS visitors FROM page_views WHERE date_key = ?');
+    $stToday->execute([$today]);
+    $todayRow = $stToday->fetch() ?: ['views' => 0, 'visitors' => 0];
+
+    $st7 = $pdo->prepare('SELECT COUNT(*) AS views, COUNT(DISTINCT visitor_hash) AS visitors FROM page_views WHERE date_key >= ?');
+    $st7->execute([$d7]);
+    $row7 = $st7->fetch() ?: ['views' => 0, 'visitors' => 0];
+
+    $st30 = $pdo->prepare('SELECT COUNT(*) AS views, COUNT(DISTINCT visitor_hash) AS visitors FROM page_views WHERE date_key >= ?');
+    $st30->execute([$d30]);
+    $row30 = $st30->fetch() ?: ['views' => 0, 'visitors' => 0];
+
+    $stDaily = $pdo->prepare('SELECT date_key, COUNT(*) AS views, COUNT(DISTINCT visitor_hash) AS visitors FROM page_views WHERE date_key >= ? GROUP BY date_key ORDER BY date_key ASC');
+    $stDaily->execute([$d14]);
+    $byDate = [];
+    foreach ($stDaily->fetchAll() as $r) {
+        $byDate[(string)$r['date_key']] = ['views' => (int)$r['views'], 'visitors' => (int)$r['visitors']];
+    }
+    $dailySeries = [];
+    for ($i = 13; $i >= 0; $i--) {
+        $ts = time() - $i * 86400;
+        $dk = gmdate('Y-m-d', $ts);
+        $dailySeries[] = [
+            'date' => $dk,
+            'label' => gmdate('M j', $ts),
+            'views' => $byDate[$dk]['views'] ?? 0,
+            'visitors' => $byDate[$dk]['visitors'] ?? 0,
+        ];
+    }
+
+    $stPages = $pdo->prepare('SELECT path, COUNT(*) AS views, COUNT(DISTINCT visitor_hash) AS visitors FROM page_views WHERE date_key >= ? GROUP BY path ORDER BY views DESC LIMIT 6');
+    $stPages->execute([$d30]);
+    $topPages = array_map(static fn($r) => [
+        'path' => (string)$r['path'],
+        'views' => (int)$r['views'],
+        'visitors' => (int)$r['visitors'],
+    ], $stPages->fetchAll());
+
+    $stSrc = $pdo->prepare('SELECT referrer_host, COUNT(*) AS views, COUNT(DISTINCT visitor_hash) AS visitors FROM page_views WHERE date_key >= ? GROUP BY referrer_host ORDER BY views DESC LIMIT 6');
+    $stSrc->execute([$d30]);
+    $topSources = array_map(static fn($r) => [
+        'source' => (string)$r['referrer_host'],
+        'views' => (int)$r['views'],
+        'visitors' => (int)$r['visitors'],
+    ], $stSrc->fetchAll());
+
+    return [
+        'totalViews' => (int)$totals['views'],
+        'uniqueVisitors' => (int)$totals['visitors'],
+        'todayViews' => (int)$todayRow['views'],
+        'todayVisitors' => (int)$todayRow['visitors'],
+        'last7DaysViews' => (int)$row7['views'],
+        'last7DaysVisitors' => (int)$row7['visitors'],
+        'last30DaysViews' => (int)$row30['views'],
+        'last30DaysVisitors' => (int)$row30['visitors'],
+        'dailySeries' => $dailySeries,
+        'topPages' => $topPages,
+        'topSources' => $topSources,
+    ];
 }

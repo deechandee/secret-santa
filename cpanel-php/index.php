@@ -233,6 +233,9 @@ if ($seoKey === null) {
     $pageDescription = '';
     $view = '404';
 } else {
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+        record_site_visit($pdo, $path);
+    }
     $pageTitle = $content['seo'][$seoKey]['title'] ?? $settings['site_name'];
     $pageDescription = $content['seo'][$seoKey]['description'] ?? '';
     $view = $seoKey;

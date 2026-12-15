@@ -375,6 +375,7 @@ function handle_api_request(string $path, string $method): never {
             'unreadMessages' => $unread,
             'letterCount' => $letters,
             'recentOrders' => $recent,
+            'reach' => get_site_reach_stats($pdo),
         ]);
     }
 

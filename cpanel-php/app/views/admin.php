@@ -65,9 +65,9 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
         <p style="font-size:13px;color:var(--ink-muted);margin-top:4px">Sign in to manage orders, content, Stripe, and email.</p>
       </div>
       <div id="login-err" class="alert alert-err" hidden style="margin-top:18px"></div>
-      <form id="login-form" style="margin-top:20px;display:flex;flex-direction:column;gap:14px">
-        <div><label class="label" for="lg-email">Username or Email</label><input id="lg-email" class="input" type="text" required autocomplete="username" placeholder="admin or noreply@santaroo.com.au" /></div>
-        <div><label class="label" for="lg-pass">Password</label><input id="lg-pass" class="input" type="password" required autocomplete="current-password" /></div>
+      <form id="login-form" autocomplete="off" style="margin-top:20px;display:flex;flex-direction:column;gap:14px">
+        <div><label class="label" for="lg-email">Username or Email</label><input id="lg-email" name="admin_login_id" class="input" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false" /></div>
+        <div><label class="label" for="lg-pass">Password</label><input id="lg-pass" name="admin_login_pass" class="input" type="password" required autocomplete="current-password" /></div>
         <button type="submit" class="btn btn-primary btn-full" style="margin-top:6px">🔒 Sign in</button>
       </form>
     </div>
@@ -195,14 +195,70 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
       async function viewDashboard() {
         const d = await api('/api/admin/dashboard');
         const rev = Object.entries(d.revenueByCurrency || {}).map(([c, a]) => `${c} ${Number(a).toFixed(2).replace(/\.00$/,'')}`).join(' · ') || 'A$0';
+        const r = d.reach || { totalViews: 0, uniqueVisitors: 0, todayViews: 0, todayVisitors: 0, last7DaysViews: 0, last7DaysVisitors: 0, last30DaysViews: 0, last30DaysVisitors: 0, dailySeries: [], topPages: [], topSources: [] };
+        const maxViews = Math.max(1, ...((r.dailySeries || []).map(x => x.views || 0)));
+        const chartBars = (r.dailySeries || []).map(pt => {
+          const vPct = Math.round(((pt.views || 0) / maxViews) * 100);
+          const uPct = Math.round(((pt.visitors || 0) / maxViews) * 100);
+          return `<div style="flex:1;min-width:16px;display:flex;flex-direction:column;align-items:center;gap:6px" title="${esc(pt.label)} (${esc(pt.date)}): ${pt.visitors} unique visitors · ${pt.views} page views">
+            <div style="font-size:10px;font-weight:700;color:var(--ink-muted);height:14px">${pt.views > 0 ? pt.views : ''}</div>
+            <div style="width:100%;max-width:28px;height:110px;background:var(--bg);border-radius:6px;display:flex;align-items:flex-end;justify-content:center;padding:2px;position:relative;overflow:hidden">
+              <div style="width:100%;height:${Math.max(pt.views > 0 ? 6 : 0, vPct)}%;background:rgba(221,7,15,0.22);border-radius:4px;position:relative;display:flex;align-items:flex-end">
+                <div style="width:100%;height:${pt.views > 0 ? Math.max(20, Math.round((uPct / Math.max(1, vPct)) * 100)) : 0}%;background:var(--accent);border-radius:4px"></div>
+              </div>
+            </div>
+            <div style="font-size:10px;color:var(--ink-muted);white-space:nowrap">${esc(pt.label)}</div>
+          </div>`;
+        }).join('');
+        const pageLabels = { '/': 'Home (/)', '/order': 'Order Page (/order)', '/certificate': 'Nice List Certificate', '/letter': 'Letter to Santa', '/contact': 'Contact Page', '/privacy': 'Privacy Policy', '/refund': 'Refund Policy', '/terms': 'Terms of Service' };
         root.innerHTML = `
+          <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--ink-muted);margin-bottom:10px">📈 Site Reach &amp; Visitor Analytics</div>
+          <div class="kpi-grid">
+            <div class="card" style="padding:20px;border-top:3px solid var(--accent)"><div style="font-size:11px;color:var(--ink-muted);text-transform:uppercase">Total Site Reach</div><div class="font-display" style="font-size:32px;font-weight:700;color:var(--accent);margin-top:8px">${r.uniqueVisitors.toLocaleString()}</div><div style="font-size:12px;color:var(--ink-muted)">Unique visitors · ${r.totalViews.toLocaleString()} total views</div></div>
+            <div class="card" style="padding:20px;border-top:3px solid #257A05"><div style="font-size:11px;color:var(--ink-muted);text-transform:uppercase">Today's Reach</div><div class="font-display" style="font-size:32px;font-weight:700;color:#102C19;margin-top:8px">${r.todayVisitors.toLocaleString()}</div><div style="font-size:12px;color:var(--ink-muted)">${r.todayViews.toLocaleString()} page views today</div></div>
+            <div class="card" style="padding:20px;border-top:3px solid #FCA100"><div style="font-size:11px;color:var(--ink-muted);text-transform:uppercase">Last 7 Days Reach</div><div class="font-display" style="font-size:32px;font-weight:700;color:#8A5200;margin-top:8px">${r.last7DaysVisitors.toLocaleString()}</div><div style="font-size:12px;color:var(--ink-muted)">${r.last7DaysViews.toLocaleString()} views in last 7 days</div></div>
+            <div class="card" style="padding:20px;border-top:3px solid #1485B4"><div style="font-size:11px;color:var(--ink-muted);text-transform:uppercase">Last 30 Days Reach</div><div class="font-display" style="font-size:32px;font-weight:700;color:#0E5E80;margin-top:8px">${r.last30DaysVisitors.toLocaleString()}</div><div style="font-size:12px;color:var(--ink-muted)">${r.last30DaysViews.toLocaleString()} views in last 30 days</div></div>
+          </div>
+
+          <div class="card" style="margin-top:16px;padding:20px">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px">
+              <div>
+                <div style="font-weight:700;font-size:14px">Daily Site Reach (Last 14 Days)</div>
+                <div style="font-size:12px;color:var(--ink-muted)">Privacy-friendly server-side reach tracking (bots excluded · zero cookies required)</div>
+              </div>
+              <div style="display:flex;gap:14px;font-size:11px;color:var(--ink-muted)">
+                <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:3px;background:var(--accent);display:inline-block"></span>Unique Visitors</span>
+                <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:3px;background:rgba(221,7,15,0.22);display:inline-block"></span>Page Views</span>
+              </div>
+            </div>
+            <div style="display:flex;align-items:flex-end;gap:6px;overflow-x:auto;padding-bottom:4px">${chartBars}</div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:16px">
+            <div class="card" style="overflow:hidden">
+              <div style="padding:14px 18px;border-bottom:1px solid var(--border);font-weight:700;font-size:13px">Top Visited Pages (30d)</div>
+              <div class="tbl-wrap"><table>
+                <thead><tr><th>Page</th><th style="text-align:right">Visitors</th><th style="text-align:right">Views</th></tr></thead>
+                <tbody>${(r.topPages || []).length ? r.topPages.map(p => `<tr><td><strong>${esc(pageLabels[p.path] || p.path)}</strong></td><td style="text-align:right">${p.visitors}</td><td style="text-align:right;font-weight:700">${p.views}</td></tr>`).join('') : '<tr><td colspan="3" style="text-align:center;color:var(--ink-muted);padding:18px">Visits will appear here automatically as people open your site.</td></tr>'}</tbody>
+              </table></div>
+            </div>
+            <div class="card" style="overflow:hidden">
+              <div style="padding:14px 18px;border-bottom:1px solid var(--border);font-weight:700;font-size:13px">Top Traffic Sources (30d)</div>
+              <div class="tbl-wrap"><table>
+                <thead><tr><th>Source</th><th style="text-align:right">Visitors</th><th style="text-align:right">Views</th></tr></thead>
+                <tbody>${(r.topSources || []).length ? r.topSources.map(s => `<tr><td><strong>${esc(s.source)}</strong></td><td style="text-align:right">${s.visitors}</td><td style="text-align:right;font-weight:700">${s.views}</td></tr>`).join('') : '<tr><td colspan="3" style="text-align:center;color:var(--ink-muted);padding:18px">Referrer sources will appear here automatically.</td></tr>'}</tbody>
+              </table></div>
+            </div>
+          </div>
+
+          <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--ink-muted);margin:26px 0 10px">🛍 Orders &amp; Store Overview</div>
           <div class="kpi-grid">
             <div class="card" style="padding:20px"><div style="font-size:11px;color:var(--ink-muted);text-transform:uppercase">Total Orders</div><div class="font-display" style="font-size:32px;font-weight:700;margin-top:8px">${d.totalOrders}</div><div style="font-size:12px;color:var(--ink-muted)">${d.inProduction} in production · ${d.delivered} delivered</div></div>
             <div class="card" style="padding:20px"><div style="font-size:11px;color:var(--ink-muted);text-transform:uppercase">New Orders</div><div class="font-display" style="font-size:32px;font-weight:700;color:var(--accent);margin-top:8px">${d.newOrders}</div><div style="font-size:12px;color:var(--ink-muted)">Awaiting review</div></div>
             <div class="card" style="padding:20px"><div style="font-size:11px;color:var(--ink-muted);text-transform:uppercase">Revenue Estimate</div><div class="font-display" style="font-size:32px;font-weight:700;margin-top:8px">${esc(rev)}</div><div style="font-size:12px;color:var(--ink-muted)">Excluding refunded</div></div>
             <div class="card" style="padding:20px"><div style="font-size:11px;color:var(--ink-muted);text-transform:uppercase">Inbox Activity</div><div class="font-display" style="font-size:32px;font-weight:700;margin-top:8px">${d.unreadMessages}</div><div style="font-size:12px;color:var(--ink-muted)">Unread messages · ${d.letterCount} Santa letters</div></div>
           </div>
-          <div class="card" style="margin-top:24px;overflow:hidden">
+          <div class="card" style="margin-top:20px;overflow:hidden">
             <div style="padding:16px 20px;border-bottom:1px solid var(--border);font-weight:700">Recent Orders</div>
             <div class="tbl-wrap"><table>
               <thead><tr><th>Order #</th><th>Parent</th><th>Package</th><th>Price</th><th>Status</th><th>Date</th></tr></thead>
