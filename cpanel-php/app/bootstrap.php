@@ -177,7 +177,7 @@ function default_content_en(): array {
             'productsTitle' => 'Choose your Christmas greeting',
             'productsSubtitle' => 'Simple, transparent packages crafted for families. Placeholder pricing below can be updated anytime in the admin panel.',
             'productsCta' => 'Select package',
-            'productsPlaceholderNote' => 'Sample placeholder pricing — edit anytime in Admin',
+            'productsPlaceholderNote' => '',
             'testimonialsEyebrow' => 'From Families',
             'testimonialsTitle' => 'Warm words from parents',
             'faqEyebrow' => 'Questions & Answers',

@@ -123,9 +123,6 @@ $heroVideoUrl = trim((string)($settings['sample_video_url'] ?: 'https://www.yout
       </article>
       <?php endforeach; ?>
     </div>
-    <?php if (!empty($content['sectionHeadings']['productsPlaceholderNote'])): ?>
-      <p style="text-align:center;font-size:12px;color:var(--ink-muted);margin-top:24px"><?= h($content['sectionHeadings']['productsPlaceholderNote']) ?></p>
-    <?php endif; ?>
   </div>
 </section>
 
