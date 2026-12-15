@@ -380,8 +380,19 @@ $copyright = str_replace('{year}', $year, (string)($content['footer']['copyright
       let lastMsgId = 0;
       let chatOpen = false;
       let pollTimer = null;
+      let openFromEmailLink = false;
 
-      try { chatToken = localStorage.getItem(CHAT_KEY) || ''; } catch (e) {}
+      try {
+        const qp = new URLSearchParams(window.location.search);
+        const urlToken = (qp.get('chat') || '').trim();
+        if (urlToken && /^[a-f0-9]{24,64}$/i.test(urlToken)) {
+          chatToken = urlToken;
+          openFromEmailLink = true;
+          localStorage.setItem(CHAT_KEY, chatToken);
+        } else {
+          chatToken = localStorage.getItem(CHAT_KEY) || '';
+        }
+      } catch (e) {}
 
       function escHtml(s) {
         return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -554,8 +565,12 @@ $copyright = str_replace('{year}', $year, (string)($content['footer']['copyright
       });
 
       if (chatToken) {
-        pollChat(true);
-        syncPolling();
+        if (openFromEmailLink) {
+          openChat();
+        } else {
+          pollChat(true);
+          syncPolling();
+        }
       }
     })();
   </script>

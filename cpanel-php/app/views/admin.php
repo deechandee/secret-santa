@@ -184,136 +184,7 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
         document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b === btn));
         document.getElementById('tab-title').textContent = btn.textContent.replace(/^[^\w]+/, '').trim();
         closeSide();
-        async function viewChats(keepSelected) {
-        const listData = await api('/api/admin/chats');
-        const chats = listData.chats || [];
-        updateChatBadge(Number(listData.totalUnread || 0));
-        if (!keepSelected && chats.length && !activeChatId) activeChatId = chats[0].id;
-        if (activeChatId && !chats.some(c => c.id === activeChatId)) activeChatId = chats[0]?.id || null;
-
-        let thread = null;
-        if (activeChatId) {
-          thread = await api('/api/admin/chats/' + activeChatId);
-          const remainingUnread = chats.reduce((sum, c) => sum + (c.id === activeChatId ? 0 : Number(c.unread_admin || 0)), 0);
-          updateChatBadge(remainingUnread);
-        }
-
-        const listHtml = chats.length ? chats.map(c => {
-          const isSel = c.id === activeChatId;
-          const unread = Number(c.unread_admin || 0);
-          return `<button type="button" data-chat-id="${c.id}" style="width:100%;text-align:left;padding:14px 16px;border:0;border-bottom:1px solid var(--border);background:${isSel ? 'var(--accent-soft)' : 'transparent'};cursor:pointer;display:block">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-              <strong style="font-size:13.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.visitor_name || c.visitor_email)}</strong>
-              ${unread > 0 && !isSel ? `<span style="background:#DD070F;color:#fff;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px">${unread}</span>` : `<span style="font-size:10px;color:var(--ink-muted)">${new Date(c.last_message_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</span>`}
-            </div>
-            <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.visitor_email)} · 📞 ${esc(c.visitor_phone)}</div>
-            <div style="font-size:12px;color:#44403C;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.last_message || '')}</div>
-          </button>`;
-        }).join('') : '<div style="padding:28px 18px;text-align:center;color:var(--ink-muted);font-size:13px">No visitor chats yet. When someone opens "Chat with Santa &amp; Elves" on your website, it appears right here!</div>';
-
-        let threadHtml = '<div style="padding:48px 20px;text-align:center;color:var(--ink-muted);font-size:14px">Select a chat on the left to reply as Santa &amp; Elves 🎅</div>';
-        if (thread && thread.session) {
-          const s = thread.session;
-          const msgs = thread.messages || [];
-          threadHtml = `
-            <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:#FFFDF9">
-              <div>
-                <div style="font-weight:700;font-size:15px">${esc(s.visitor_name)} <span class="pill" style="margin-left:6px;${s.status==='open'?'background:#ECFDF5;color:#166534':'background:#F3F4F6;color:#57534E'}">${esc(s.status)}</span></div>
-                <div style="font-size:12px;color:var(--ink-muted);margin-top:3px">
-                  ✉ <a href="mailto:${esc(s.visitor_email)}" style="color:var(--accent);text-decoration:underline">${esc(s.visitor_email)}</a>
-                  &nbsp;·&nbsp;
-                  📞 <a href="tel:${esc(s.visitor_phone)}" style="color:var(--ink);font-weight:600;text-decoration:underline">${esc(s.visitor_phone)}</a>
-                </div>
-              </div>
-              <div style="display:flex;gap:8px">
-                <button type="button" id="ac-toggle-status" class="btn btn-secondary btn-sm">${s.status==='open'?'Close Chat':'Reopen Chat'}</button>
-                <button type="button" id="ac-del" class="btn btn-secondary btn-sm" style="color:#B91C1C">Delete</button>
-              </div>
-            </div>
-            <div id="ac-msgs" style="flex:1;overflow-y:auto;padding:18px;background:#FAF6EE;display:flex;flex-direction:column;gap:10px;min-height:300px;max-height:430px">
-              ${msgs.map(m => {
-                const isAdm = m.sender === 'admin';
-                return `<div style="max-width:82%;align-self:${isAdm?'flex-end':'flex-start'};padding:10px 14px;border-radius:14px;font-size:13.5px;line-height:1.48;white-space:pre-wrap;${isAdm?'background:var(--accent);color:#fff;border-bottom-right-radius:4px':'background:#fff;color:#1C1917;border:1px solid #E7DFD3;border-bottom-left-radius:4px'}">
-                  <div style="font-size:10px;font-weight:700;opacity:0.8;margin-bottom:3px">${isAdm?'🎅 Santa &amp; Elves (You)':'👤 ' + esc(s.visitor_name)}</div>
-                  <div>${esc(m.body)}</div>
-                  <div style="font-size:10px;opacity:0.7;margin-top:4px">${new Date(m.created_at).toLocaleString()}</div>
-                </div>`;
-              }).join('')}
-            </div>
-            <div style="padding:8px 14px;border-top:1px solid var(--border);background:#FFFDF9;display:flex;flex-wrap:wrap;gap:6px">
-              <button type="button" class="btn btn-secondary btn-sm" style="font-size:11px;padding:4px 9px" data-qreply="Ho, ho, ho! 🎅 Thanks for reaching out — how can Santa's Elves help you today?">🎅 Greeting</button>
-              <button type="button" class="btn btn-secondary btn-sm" style="font-size:11px;padding:4px 9px" data-qreply="Due to high holiday volume, video generation takes up to 24hrs after payment confirmation. Could you share your Order Reference so our Elves can check it right away?">⏱ 24hr Update</button>
-              <button type="button" class="btn btn-secondary btn-sm" style="font-size:11px;padding:4px 9px" data-qreply="Your family photos stay 100% private and are never shared or saved publicly! Let us know if you need any help placing your order.">🔒 Privacy Note</button>
-            </div>
-            <form id="ac-reply-form" style="padding:12px 14px;border-top:1px solid var(--border);display:flex;gap:8px;background:#fff">
-              <input id="ac-reply-input" class="input" type="text" placeholder="Type your reply as Santa & Elves..." autocomplete="off" style="flex:1" />
-              <button type="submit" class="btn btn-primary btn-sm">Send as Santa 🎅</button>
-            </form>`;
-        }
-
-        root.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px">
-            <div style="font-size:13px;color:var(--ink-muted)">Live visitor chats from the floating <strong>Chat with Santa &amp; Elves</strong> widget (auto-refreshes every 5s).</div>
-            <button type="button" id="ac-refresh" class="btn btn-secondary btn-sm">↻ Refresh</button>
-          </div>
-          <div class="chat-admin-grid">
-            <div class="card" style="overflow:hidden;max-height:600px;overflow-y:auto">
-              <div style="padding:12px 16px;border-bottom:1px solid var(--border);font-weight:700;font-size:13px;background:var(--bg)">Conversations (${chats.length})</div>
-              ${listHtml}
-            </div>
-            <div class="card" style="overflow:hidden;display:flex;flex-direction:column">
-              ${threadHtml}
-            </div>
-          </div>`;
-
-        const boxScroll = document.getElementById('ac-msgs');
-        if (boxScroll) boxScroll.scrollTop = boxScroll.scrollHeight;
-
-        document.getElementById('ac-refresh')?.addEventListener('click', () => viewChats(true));
-        root.querySelectorAll('[data-chat-id]').forEach(btn => btn.addEventListener('click', () => {
-          activeChatId = Number(btn.getAttribute('data-chat-id'));
-          viewChats(true);
-        }));
-        root.querySelectorAll('[data-qreply]').forEach(btn => btn.addEventListener('click', () => {
-          const inp = document.getElementById('ac-reply-input');
-          if (inp) { inp.value = btn.getAttribute('data-qreply'); inp.focus(); }
-        }));
-        document.getElementById('ac-toggle-status')?.addEventListener('click', async () => {
-          const next = thread.session.status === 'open' ? 'closed' : 'open';
-          await api('/api/admin/chats/' + activeChatId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: next }) });
-          toast('Chat marked ' + next);
-          viewChats(true);
-        });
-        document.getElementById('ac-del')?.addEventListener('click', async () => {
-          if (!confirm('Permanently delete this chat conversation?')) return;
-          await api('/api/admin/chats/' + activeChatId, { method: 'DELETE' });
-          toast('Chat deleted');
-          activeChatId = null;
-          viewChats(false);
-        });
-        document.getElementById('ac-reply-form')?.addEventListener('submit', async e => {
-          e.preventDefault();
-          const inp = document.getElementById('ac-reply-input');
-          const txt = (inp.value || '').trim();
-          if (!txt) return;
-          inp.value = '';
-          await api('/api/admin/chats/' + activeChatId + '/reply', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: txt })
-          });
-          viewChats(true);
-        });
-
-        chatPollTimer = setInterval(async () => {
-          if (currentTab !== 'chats') return;
-          const inp = document.getElementById('ac-reply-input');
-          if (inp && document.activeElement === inp && inp.value.trim() !== '') return;
-          try { await viewChats(true); } catch (e) {}
-        }, 5000);
-      }
-
-      renderTab();
+        renderTab();
       }));
 
       async function renderTab() {
@@ -1371,11 +1242,12 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
           const txt = (inp.value || '').trim();
           if (!txt) return;
           inp.value = '';
-          await api('/api/admin/chats/' + activeChatId + '/reply', {
+          const res = await api('/api/admin/chats/' + activeChatId + '/reply', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ message: txt })
           });
+          toast(res.emailSent ? 'Reply sent to chat & emailed to client ✉' : 'Reply sent to live chat');
           viewChats(true);
         });
 

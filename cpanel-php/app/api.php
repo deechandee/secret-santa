@@ -1220,9 +1220,10 @@ function handle_api_request(string $path, string $method): never {
         if ($body === '') json_response(['error' => 'Reply message cannot be empty.'], 400);
         $body = substr($body, 0, 2000);
 
-        $st = $pdo->prepare('SELECT id FROM chat_sessions WHERE id = ?');
+        $st = $pdo->prepare('SELECT id, session_token, visitor_name, visitor_email, visitor_phone FROM chat_sessions WHERE id = ?');
         $st->execute([$cid]);
-        if (!$st->fetchColumn()) json_response(['error' => 'Chat not found'], 404);
+        $sess = $st->fetch();
+        if (!$sess) json_response(['error' => 'Chat not found'], 404);
 
         $now = gmdate('c');
         $pdo->prepare('INSERT INTO chat_messages (session_id, sender, body, created_at) VALUES (?, ?, ?, ?)')
@@ -1230,7 +1231,39 @@ function handle_api_request(string $path, string $method): never {
         $mid = (int)$pdo->lastInsertId();
         $pdo->prepare("UPDATE chat_sessions SET status = 'open', unread_admin = 0, unread_visitor = unread_visitor + 1, last_message = ?, last_message_at = ? WHERE id = ?")
             ->execute([substr($body, 0, 240), $now, $cid]);
-        json_response(['message' => ['id' => $mid, 'sender' => 'admin', 'body' => $body, 'created_at' => $now]], 201);
+
+        // Also send a branded email notification to the client with Santa & Elves' reply + resume chat link
+        $mailSent = false;
+        $visitorEmail = trim((string)($sess['visitor_email'] ?? ''));
+        if ($visitorEmail !== '' && filter_var($visitorEmail, FILTER_VALIDATE_EMAIL)) {
+            $s = get_settings();
+            $siteName = (string)($s['site_name'] ?: 'Santaroo');
+            $replyTo = trim((string)($s['contact_email'] ?: $s['mail_admin_email']));
+            $vName = trim((string)($sess['visitor_name'] ?: 'there'));
+            $resumeChatUrl = rtrim(get_base_url(), '/') . '/?chat=' . urlencode((string)$sess['session_token']);
+            $mailRes = send_santaroo_mail(
+                $visitorEmail,
+                "🎅 Santa & the Elves replied to your chat — {$siteName}",
+                "Hi {$vName},\n\nHo, ho, ho! Santa's Elves just replied to your live chat on {$siteName}:\n\n\"{$body}\"\n\nClick the button below to continue chatting right on our website, or simply reply to this email.\n\nWarm holiday wishes,\nSanta & the Elves at {$siteName}",
+                $replyTo ?: null,
+                [],
+                false,
+                [
+                    'badge' => '🎅 Reply from Santa & Elves',
+                    'heading' => "You have a new reply from the North Pole!",
+                    'highlightTitle' => '💬 Message from Santa & Elves',
+                    'highlightBox' => $body,
+                    'ctaUrl' => $resumeChatUrl,
+                    'ctaLabel' => '💬 Continue Chatting with Santa & Elves →',
+                ]
+            );
+            $mailSent = !empty($mailRes['sent']);
+        }
+
+        json_response([
+            'message' => ['id' => $mid, 'sender' => 'admin', 'body' => $body, 'created_at' => $now],
+            'emailSent' => $mailSent,
+        ], 201);
     }
 
     // ---- ADMIN MESSAGES & LETTERS ----
