@@ -183,9 +183,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     radial-gradient(circle at 75% 88%, rgba(37, 122, 5, 0.09) 0%, transparent 44%),
     var(--bg);
 }
-.hero-grid { display: grid; gap: 36px; align-items: center; padding: 52px 0; }
+.hero-grid { display: grid; gap: 32px; align-items: center; padding: 44px 20px 52px; }
+@media (min-width: 640px) {
+  .hero-grid { padding: 52px 24px; }
+}
 @media (min-width: 1024px) {
-  .hero-grid { grid-template-columns: 1fr 1fr; gap: 48px; padding: 76px 0; }
+  .hero-grid { grid-template-columns: 1fr 1fr; gap: 48px; padding: 76px 24px; }
 }
 .hero-pill {
   display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px;
