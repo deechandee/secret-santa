@@ -209,8 +209,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   display: block; border-radius: var(--radius-lg); border: 2px solid rgba(252, 161, 0, 0.45);
   background: var(--surface); padding: 10px; box-shadow: var(--shadow-lg);
 }
-.hero-stage { position: relative; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 10; background: #9E0B14; }
-.hero-stage > img { width: 100%; height: 100%; object-fit: cover; }
+.hero-stage { position: relative; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; background: #140808; }
+.hero-stage > img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.35s ease; }
+.hero-stage:hover > img { transform: scale(1.03); }
+.hero-stage:hover .play-circle { transform: scale(1.08); }
+.play-circle { transition: transform 0.2s ease; }
 .stage-logo-pill {
   position: absolute; left: 12px; top: 12px; background: rgba(255,255,255,0.96);
   padding: 5px 12px; border-radius: 999px; box-shadow: var(--shadow-sm);

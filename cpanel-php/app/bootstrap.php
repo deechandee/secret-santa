@@ -431,7 +431,7 @@ function init_schema_and_seed(PDO $pdo): void {
     $setCount = (int)$pdo->query("SELECT COUNT(*) FROM site_settings WHERE id = 'singleton'")->fetchColumn();
     if ($setCount === 0) {
         $deadline = gmdate('Y-m-d\T23:59:00\Z', time() + 9 * 86400);
-        $stmt = $pdo->prepare("INSERT INTO site_settings (id, site_name, logo_url, accent_color, countdown_deadline, contact_email, mail_enabled, mail_from_name, mail_from_email, mail_admin_email, updated_at) VALUES ('singleton', 'Santaroo', '/brand/santaroo-logo.svg', '#DD070F', ?, 'hello@santaroo.com.au', 1, 'Santaroo', 'noreply@santaroo.com.au', 'hello@santaroo.com.au', ?)");
+        $stmt = $pdo->prepare("INSERT INTO site_settings (id, site_name, logo_url, accent_color, countdown_deadline, sample_video_url, contact_email, mail_enabled, mail_from_name, mail_from_email, mail_admin_email, updated_at) VALUES ('singleton', 'Santaroo', '/brand/santaroo-logo.svg', '#DD070F', ?, 'https://www.youtube.com/watch?v=Zqv_6CjhDzg', 'hello@santaroo.com.au', 1, 'Santaroo', 'noreply@santaroo.com.au', 'hello@santaroo.com.au', ?)");
         $stmt->execute([$deadline, $now]);
     }
 
@@ -525,6 +525,15 @@ function init_schema_and_seed(PDO $pdo): void {
         ]);
         $pdo->prepare('INSERT INTO kv_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
             ->execute(['migration_v3_package_durations', $now]);
+    }
+
+    // One-time live DB migration: set default Hero & Sample YouTube video URL
+    $migStmt->execute(['migration_v4_hero_sample_video']);
+    if (!$migStmt->fetchColumn()) {
+        $pdo->prepare("UPDATE site_settings SET sample_video_url = ?, updated_at = ? WHERE id = 'singleton'")
+            ->execute(['https://www.youtube.com/watch?v=Zqv_6CjhDzg', $now]);
+        $pdo->prepare('INSERT INTO kv_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
+            ->execute(['migration_v4_hero_sample_video', $now]);
     }
 
     // Seed generic honest FAQs

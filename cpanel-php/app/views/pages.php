@@ -25,11 +25,16 @@ $accentColor = (string)($settings['accent_color'] ?? '#DD070F');
         send_santaroo_mail(
           (string)$ordRow['parent_email'],
           "🎉 Payment Confirmed — {$siteName} ({$paidOrder})",
-          "Hi {$ordRow['parent_name']},\n\nYour payment for order {$paidOrder} ({$ordRow['product_name']}) has been confirmed! Santa's workshop will begin crafting your personalized greeting right away.\n\nWe will email you your private video link as soon as it's ready.\n\nWarm holiday wishes,\nThe {$siteName} Team",
+          "Hi {$ordRow['parent_name']},\n\nYour payment for order {$paidOrder} ({$ordRow['product_name']}) has been confirmed! Santa's workshop will begin crafting your personalized greeting right away.\n\nPlease note: Due to high volume, the video generation will take up to 24hrs.\n\nWe will email you your private video link as soon as it's ready.\n\nWarm holiday wishes,\nThe {$siteName} Team",
           $replyTo ?: null,
           [],
           false,
-          ['badge' => 'Payment Confirmed', 'heading' => 'Thank you — your payment is confirmed!']
+          [
+            'badge' => 'Payment Confirmed',
+            'heading' => 'Thank you — your payment is confirmed!',
+            'highlightTitle' => '⏱ Video Generation Notice',
+            'highlightBox' => 'Due to high volume, the video generation will take up to 24hrs. We will send your private HD video link straight to this email as soon as it is ready!',
+          ]
         );
       }
     }
@@ -60,6 +65,13 @@ $accentColor = (string)($settings['accent_color'] ?? '#DD070F');
         <h2 class="section-title" style="font-size:26px">Payment Confirmed — Thank You!</h2>
         <p style="margin-top:14px;font-size:14px">Order Reference: <strong style="font-family:monospace"><?= h($paidOrder) ?></strong></p>
         <p style="margin-top:12px;font-size:14px;color:var(--ink-muted)">We have received your payment and sent a confirmation email. Santa's workshop will start crafting your video right away!</p>
+        <div style="margin-top:20px;padding:16px 18px;border-radius:12px;background:#FFF7DF;border:1px solid #F3D999;border-left:4px solid var(--accent);text-align:left">
+          <div style="font-size:13px;font-weight:700;color:#9A1B1E;margin-bottom:4px">⏱ High-Volume Notice</div>
+          <div style="font-size:14px;line-height:1.5;color:#292524"><strong>Due to high volume, the video generation will take up to 24hrs.</strong> We will email your private HD video link as soon as it is ready.</div>
+        </div>
+        <div style="margin-top:24px">
+          <a href="/" class="btn btn-secondary">← Back to Home</a>
+        </div>
       </div>
     <?php else: ?>
       <div id="order-wizard-root">
@@ -165,6 +177,9 @@ $accentColor = (string)($settings['accent_color'] ?? '#DD070F');
         <h2 class="section-title" style="font-size:26px">Your order has been received!</h2>
         <p style="margin-top:14px;font-size:14px">Order Reference: <strong id="done-ref" style="font-family:monospace"></strong></p>
         <p id="done-msg" style="margin-top:14px;font-size:14px;color:var(--ink-muted)"></p>
+        <div style="margin-top:18px;padding:14px 16px;border-radius:12px;background:#FFF7DF;border:1px solid #F3D999;border-left:4px solid var(--accent);text-align:left;font-size:13.5px;color:#292524">
+          <strong>⏱ Please note:</strong> Due to high volume, the video generation will take up to 24hrs once payment is confirmed.
+        </div>
         <a id="done-pay-btn" href="#" class="btn btn-primary" hidden style="margin-top:20px">Proceed to Payment →</a>
       </div>
 

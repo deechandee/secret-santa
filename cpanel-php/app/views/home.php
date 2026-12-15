@@ -19,6 +19,7 @@ $pkgAccents = [
     ['bar' => 'linear-gradient(90deg,#1485B4,#5955A5)', 'badgeBg' => '#E8F4FB', 'badgeFg' => '#0E5E80', 'chk' => '#1485B4'],
 ];
 $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
+$heroVideoUrl = trim((string)($settings['sample_video_url'] ?: 'https://www.youtube.com/watch?v=Zqv_6CjhDzg'));
 ?>
 
 <!-- HERO -->
@@ -33,7 +34,7 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
       <p class="hero-sub"><?= h($content['hero']['subline']) ?></p>
       <div class="hero-ctas">
         <a href="/order" class="btn btn-primary"><?= h($content['hero']['primaryCta']) ?> →</a>
-        <a href="#sample" class="btn btn-secondary">▶ <?= h($content['hero']['secondaryCta']) ?></a>
+        <a href="#hero-video-card" id="hero-watch-cta" class="btn btn-secondary">▶ <?= h($content['hero']['secondaryCta']) ?></a>
       </div>
       <div class="trust-chips">
         <span class="chip" style="background:#FFF3D6;color:#8A5200"><span class="chip-dot" style="background:#FCA100"></span>Up to 5 children</span>
@@ -42,9 +43,9 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
       </div>
     </div>
 
-    <div>
-      <a href="#sample" class="hero-card">
-        <div class="hero-stage">
+    <div id="hero-video-card">
+      <div class="hero-card">
+        <div class="hero-stage" id="hero-video-stage" data-video-url="<?= h($heroVideoUrl) ?>" role="button" tabindex="0" aria-label="Play Santaroo sample video" style="cursor:pointer">
           <img src="/images/hero-santa-real.webp" width="1200" height="675" fetchpriority="high" decoding="async" style="object-position:center 22%" alt="Ultra-realistic Santa Claus smiling warmly by his crackling North Pole cottage fireplace and glowing Christmas tree" />
           <div class="stage-logo-pill"><img src="<?= h($logoUrl) ?>" alt="" aria-hidden="true" /></div>
           <div class="stage-hd-pill">HD 1080p</div>
@@ -56,7 +57,7 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
             <span class="play-circle" aria-hidden="true">▶</span>
           </div>
         </div>
-      </a>
+      </div>
     </div>
   </div>
 </section>
@@ -357,25 +358,65 @@ $logoUrl = (string)($settings['logo_url'] ?: '/brand/santaroo-logo.svg');
       setInterval(tick, 1000);
     }
 
-    // Lazy-load Sample Video only on click
+    // Lazy-load YouTube/Vimeo/MP4 players on click (Hero + Sample Section)
+    function buildEmbedUrl(raw, autoplay) {
+      try {
+        const u = new URL(raw);
+        const host = u.hostname.replace(/^www\./, '').replace(/^m\./, '');
+        const ap = autoplay ? '&autoplay=1' : '';
+        if (host === 'youtube.com') {
+          if (u.searchParams.get('v')) return 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(u.searchParams.get('v')) + '?rel=0' + ap;
+          const m = u.pathname.match(/^\/(?:shorts|embed)\/([^/?]+)/);
+          if (m) return 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(m[1]) + '?rel=0' + ap;
+        } else if (host === 'youtu.be') {
+          const id = u.pathname.replace(/^\//, '').split('/')[0];
+          if (id) return 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) + '?rel=0' + ap;
+        } else if (host === 'vimeo.com') {
+          const id = u.pathname.split('/').filter(Boolean)[0];
+          if (id) return 'https://player.vimeo.com/video/' + encodeURIComponent(id) + '?dnt=1' + (autoplay ? '&autoplay=1' : '');
+        }
+      } catch (e) {}
+      return '';
+    }
+
+    function mountVideo(container, rawUrl, title) {
+      if (!container || container.getAttribute('data-mounted') === '1') return;
+      const raw = (rawUrl || '').trim();
+      if (!raw) return;
+      container.setAttribute('data-mounted', '1');
+      container.style.cursor = 'default';
+      const embed = buildEmbedUrl(raw, true);
+      if (embed) {
+        container.innerHTML = '<iframe src="' + embed + '" title="' + title + '" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>';
+      } else {
+        container.innerHTML = '<video src="' + raw.replace(/"/g, '&quot;') + '" controls autoplay playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000"></video>';
+      }
+    }
+
+    const heroStage = document.getElementById('hero-video-stage');
+    if (heroStage) {
+      const playHero = function () {
+        mountVideo(heroStage, heroStage.getAttribute('data-video-url'), 'Santaroo Personalized Santa Video Sample');
+      };
+      heroStage.addEventListener('click', playHero);
+      heroStage.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playHero(); }
+      });
+      const heroWatchCta = document.getElementById('hero-watch-cta');
+      if (heroWatchCta) {
+        heroWatchCta.addEventListener('click', function (e) {
+          e.preventDefault();
+          heroStage.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          playHero();
+        });
+      }
+    }
+
     const playBtn = document.getElementById('play-sample-btn');
     const stage = document.getElementById('sample-player');
     if (playBtn && stage) {
       playBtn.addEventListener('click', function () {
-        const raw = (stage.getAttribute('data-video-url') || '').trim();
-        let embed = '';
-        try {
-          const u = new URL(raw);
-          const host = u.hostname.replace(/^www\./, '');
-          if (host === 'youtube.com' && u.searchParams.get('v')) embed = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(u.searchParams.get('v')) + '?rel=0';
-          else if (host === 'youtu.be') embed = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(u.pathname.slice(1)) + '?rel=0';
-          else if (host === 'vimeo.com') embed = 'https://player.vimeo.com/video/' + encodeURIComponent(u.pathname.split('/').filter(Boolean)[0]) + '?dnt=1';
-        } catch (e) {}
-        if (embed) {
-          stage.innerHTML = '<iframe src="' + embed + '" title="Sample video" style="width:100%;height:100%;border:0" allowfullscreen></iframe>';
-        } else {
-          stage.innerHTML = '<video src="' + raw.replace(/"/g, '&quot;') + '" controls style="width:100%;height:100%;object-fit:contain"></video>';
-        }
+        mountVideo(stage, stage.getAttribute('data-video-url'), 'Sample video');
       });
     }
   })();

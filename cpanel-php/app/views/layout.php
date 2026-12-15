@@ -30,7 +30,7 @@ $copyright = str_replace('{year}', $year, (string)($content['footer']['copyright
   <meta property="og:type" content="website" />
   <link rel="canonical" href="<?= h($canonical) ?>" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/assets/styles.css?v=3" />
+  <link rel="stylesheet" href="/assets/styles.css?v=4" />
 </head>
 <body>
   <a href="#main-content" class="sr-only">Skip to content</a>

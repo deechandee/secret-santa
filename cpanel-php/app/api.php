@@ -174,15 +174,15 @@ function handle_api_request(string $path, string $method): never {
             send_santaroo_mail(
                 $parentEmail,
                 "We received your {$settings['site_name']} order ({$orderNumber})",
-                "Hi {$parentName},\n\nThank you for ordering from {$settings['site_name']}! Santa's workshop has received your personalization details.\n\nOrder Reference: {$orderNumber}\nPackage: {$product['name']} (" . format_money((float)$product['price'], (string)$product['currency']) . ")\nChildren: {$childNamesList}\nUploaded Photos: " . count($photoMeta) . "\n\nWhat happens next?\nOnce your order is confirmed, our team crafts your personalized Santa greeting and emails you a private video link as soon as it is ready.\n\nWarm holiday wishes,\nThe {$settings['site_name']} Team",
+                "Hi {$parentName},\n\nThank you for ordering from {$settings['site_name']}! Santa's workshop has received your personalization details.\n\nOrder Reference: {$orderNumber}\nPackage: {$product['name']} (" . format_money((float)$product['price'], (string)$product['currency']) . ")\nChildren: {$childNamesList}\nUploaded Photos: " . count($photoMeta) . "\n\nWhat happens next?\nOnce your order is confirmed, our team crafts your personalized Santa greeting and emails you a private video link as soon as it is ready.\n\nPlease note: Due to high volume, the video generation will take up to 24hrs.\n\nWarm holiday wishes,\nThe {$settings['site_name']} Team",
                 $parentContactReply ?: null,
                 [],
                 false,
                 [
                     'badge' => 'Order Confirmed',
                     'heading' => "Thank you for your order, {$parentName}!",
-                    'highlightTitle' => '100% Family Privacy Promise',
-                    'highlightBox' => 'Your family photos and videos are kept strictly private for crafting your greeting and are NEVER publicly disclosed — never used as testimonials or marketing.',
+                    'highlightTitle' => '⏱ Video Generation Notice',
+                    'highlightBox' => "Due to high volume, the video generation will take up to 24hrs.\n\n100% Family Privacy Promise: Your family photos and videos are kept strictly private and are NEVER publicly disclosed.",
                 ]
             );
         }
@@ -263,13 +263,15 @@ function handle_api_request(string $path, string $method): never {
                     send_santaroo_mail(
                         (string)$ord['parent_email'],
                         "🎉 Payment Confirmed — {$settings['site_name']} ({$orderNum})",
-                        "Hi {$ord['parent_name']},\n\nYour payment for order {$orderNum} ({$ord['product_name']}) has been confirmed! Santa's workshop will begin crafting your personalized greeting right away.\n\nWe will email you your private video link as soon as it's ready.\n\nWarm holiday wishes,\nThe {$settings['site_name']} Team",
+                        "Hi {$ord['parent_name']},\n\nYour payment for order {$orderNum} ({$ord['product_name']}) has been confirmed! Santa's workshop will begin crafting your personalized greeting right away.\n\nPlease note: Due to high volume, the video generation will take up to 24hrs.\n\nWe will email you your private video link as soon as it's ready.\n\nWarm holiday wishes,\nThe {$settings['site_name']} Team",
                         $replyTo ?: null,
                         [],
                         false,
                         [
                             'badge' => 'Payment Confirmed',
                             'heading' => "Thank you — your payment is confirmed!",
+                            'highlightTitle' => '⏱ Video Generation Notice',
+                            'highlightBox' => "Due to high volume, the video generation will take up to 24hrs. We will send your private HD video link straight to this email as soon as it is ready!",
                         ]
                     );
                 }
