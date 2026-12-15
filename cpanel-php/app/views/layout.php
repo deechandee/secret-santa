@@ -30,7 +30,7 @@ $copyright = str_replace('{year}', $year, (string)($content['footer']['copyright
   <meta property="og:type" content="website" />
   <link rel="canonical" href="<?= h($canonical) ?>" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/assets/styles.css?v=4" />
+  <link rel="stylesheet" href="/assets/styles.css?v=5" />
 </head>
 <body>
   <a href="#main-content" class="sr-only">Skip to content</a>
@@ -193,6 +193,76 @@ $copyright = str_replace('{year}', $year, (string)($content['footer']['copyright
     </div>
   </aside>
 
+  <!-- FLOATING CHAT WITH SANTA & ELVES -->
+  <button type="button" id="santa-chat-fab" class="santa-chat-fab" aria-label="Chat with Santa and Elves" aria-expanded="false">
+    <span class="santa-chat-fab-ico">
+      <img src="/brand/santaroo-icon.svg" alt="" aria-hidden="true" />
+      <span class="santa-online-dot" aria-hidden="true"></span>
+    </span>
+    <span class="santa-chat-fab-txt-full">Chat with Santa &amp; Elves</span>
+    <span class="santa-chat-fab-txt-short">Santa Chat</span>
+    <span id="santa-chat-badge" class="santa-chat-badge" hidden>0</span>
+  </button>
+
+  <section id="santa-chat-box" class="santa-chat-box" aria-label="Chat with Santa and Elves" hidden>
+    <div class="santa-chat-hdr">
+      <div class="santa-chat-hdr-left">
+        <div class="santa-chat-avatar">
+          <img src="/brand/santaroo-icon.svg" alt="" aria-hidden="true" />
+          <span class="santa-online-dot" aria-hidden="true"></span>
+        </div>
+        <div style="min-width:0">
+          <div class="font-display" style="font-size:15px;font-weight:700;line-height:1.2">Chat with Santa &amp; Elves</div>
+          <div style="font-size:11px;opacity:0.9;margin-top:2px">✨ North Pole Workshop · Elves Online</div>
+        </div>
+      </div>
+      <button type="button" id="santa-chat-close" class="santa-chat-close" aria-label="Minimize chat">✕</button>
+    </div>
+
+    <!-- Pre-chat Start View (Email + Phone required) -->
+    <div id="sc-start-view" class="santa-chat-body">
+      <div class="santa-chat-welcome-card">
+        <strong>🎅 Ho, ho, ho! Welcome to the North Pole!</strong><br/>
+        Need help choosing a package, adding extra children, or checking your video? Pop in your email &amp; phone number below to chat directly with Santa's Elves!
+      </div>
+      <div id="sc-start-err" class="alert alert-err" style="font-size:12px;padding:9px 12px" hidden></div>
+      <form id="sc-start-form" style="display:flex;flex-direction:column;gap:11px">
+        <div>
+          <label class="label" for="sc-name" style="font-size:12px">Your Name (optional)</label>
+          <input id="sc-name" class="input" type="text" placeholder="e.g. Sarah" style="padding:9px 12px;font-size:13.5px" />
+        </div>
+        <div>
+          <label class="label" for="sc-email" style="font-size:12px">Email Address *</label>
+          <input id="sc-email" class="input" type="email" required placeholder="you@example.com" style="padding:9px 12px;font-size:13.5px" />
+        </div>
+        <div>
+          <label class="label" for="sc-phone" style="font-size:12px">Phone Number *</label>
+          <input id="sc-phone" class="input" type="tel" required placeholder="e.g. +61 4XX XXX XXX" style="padding:9px 12px;font-size:13.5px" />
+        </div>
+        <div>
+          <label class="label" for="sc-first-msg" style="font-size:12px">How can Santa &amp; the Elves help? (optional)</label>
+          <input id="sc-first-msg" class="input" type="text" placeholder="Ask a quick question..." style="padding:9px 12px;font-size:13.5px" />
+        </div>
+        <button type="submit" id="sc-start-btn" class="btn btn-primary btn-full" style="margin-top:4px;padding:11px 16px">🎄 Start Chat with Santa &amp; Elves →</button>
+      </form>
+    </div>
+
+    <!-- Active Live Chat View -->
+    <div id="sc-chat-view" hidden style="display:none;flex-direction:column;flex:1;min-height:0">
+      <div style="padding:7px 14px;background:#FFF7DF;border-bottom:1px solid #EFE4D0;font-size:11.5px;color:#6B4616;display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <span id="sc-user-meta" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Connected to North Pole</span>
+        <button type="button" id="sc-reset-btn" style="background:none;border:0;color:var(--accent);font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;text-decoration:underline">New chat</button>
+      </div>
+      <div id="sc-msgs-scroll" class="santa-chat-body">
+        <div id="sc-msgs" class="santa-chat-msgs"></div>
+      </div>
+      <form id="sc-send-form" class="santa-chat-foot">
+        <input id="sc-msg-input" type="text" placeholder="Write a message to Santa & Elves..." autocomplete="off" maxlength="1500" />
+        <button type="submit" id="sc-send-btn" class="btn btn-primary btn-sm" style="padding:9px 14px;border-radius:10px">Send ❄</button>
+      </form>
+    </div>
+  </section>
+
   <script>
     (function () {
       const header = document.getElementById('site-header');
@@ -288,6 +358,205 @@ $copyright = str_replace('{year}', $year, (string)($content['footer']['copyright
         if (saveBtn) saveBtn.hidden = false;
       });
       document.getElementById('cookie-save')?.addEventListener('click', () => saveConsent(analyticsChk?.checked));
+
+      // Floating Chat with Santa & Elves
+      const CHAT_KEY = 'sr_santa_chat_token_v1';
+      const fab = document.getElementById('santa-chat-fab');
+      const box = document.getElementById('santa-chat-box');
+      const closeBtn = document.getElementById('santa-chat-close');
+      const badgeEl = document.getElementById('santa-chat-badge');
+      const startView = document.getElementById('sc-start-view');
+      const chatView = document.getElementById('sc-chat-view');
+      const startForm = document.getElementById('sc-start-form');
+      const startErr = document.getElementById('sc-start-err');
+      const msgsEl = document.getElementById('sc-msgs');
+      const msgsScroll = document.getElementById('sc-msgs-scroll');
+      const userMeta = document.getElementById('sc-user-meta');
+      const sendForm = document.getElementById('sc-send-form');
+      const msgInput = document.getElementById('sc-msg-input');
+      const resetBtn = document.getElementById('sc-reset-btn');
+
+      let chatToken = '';
+      let lastMsgId = 0;
+      let chatOpen = false;
+      let pollTimer = null;
+
+      try { chatToken = localStorage.getItem(CHAT_KEY) || ''; } catch (e) {}
+
+      function escHtml(s) {
+        return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      }
+      function fmtTime(iso) {
+        try { return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+      }
+
+      function setChatMode(active) {
+        if (active) {
+          startView.hidden = true;
+          startView.style.display = 'none';
+          chatView.hidden = false;
+          chatView.style.display = 'flex';
+        } else {
+          chatView.hidden = true;
+          chatView.style.display = 'none';
+          startView.hidden = false;
+          startView.style.display = '';
+        }
+      }
+
+      function appendMessages(list) {
+        if (!Array.isArray(list) || !list.length) return;
+        list.forEach(function (m) {
+          const id = Number(m.id || 0);
+          if (id <= lastMsgId) return;
+          lastMsgId = id;
+          const isAdmin = m.sender === 'admin';
+          const div = document.createElement('div');
+          div.className = 'sc-bubble ' + (isAdmin ? 'admin' : 'visitor');
+          div.innerHTML = (isAdmin ? '<div class="sc-bubble-who">🎅 Santa &amp; Elves</div>' : '')
+            + '<div>' + escHtml(m.body) + '</div>'
+            + '<div class="sc-bubble-meta">' + escHtml(fmtTime(m.created_at)) + '</div>';
+          msgsEl.appendChild(div);
+        });
+        if (msgsScroll) msgsScroll.scrollTop = msgsScroll.scrollHeight;
+      }
+
+      function setBadge(n) {
+        if (!badgeEl) return;
+        if (n > 0 && !chatOpen) {
+          badgeEl.textContent = String(n);
+          badgeEl.hidden = false;
+        } else {
+          badgeEl.hidden = true;
+        }
+      }
+
+      async function pollChat(peek) {
+        if (!chatToken) return;
+        try {
+          const res = await fetch('/api/chat/poll?token=' + encodeURIComponent(chatToken) + '&after=' + lastMsgId + (peek ? '&peek=1' : ''));
+          if (res.status === 404) {
+            chatToken = ''; lastMsgId = 0;
+            try { localStorage.removeItem(CHAT_KEY); } catch (e) {}
+            msgsEl.innerHTML = '';
+            setChatMode(false);
+            return;
+          }
+          if (!res.ok) return;
+          const d = await res.json();
+          if (d.session && userMeta) {
+            userMeta.textContent = '🎄 ' + d.session.visitor_email + ' · ' + d.session.visitor_phone;
+          }
+          if (d.messages && d.messages.length) appendMessages(d.messages);
+          if (peek && d.session) setBadge(Number(d.session.unread_visitor || 0));
+          else setBadge(0);
+        } catch (e) {}
+      }
+
+      function syncPolling() {
+        if (pollTimer) clearInterval(pollTimer);
+        if (!chatToken) return;
+        pollTimer = setInterval(function () { pollChat(!chatOpen); }, chatOpen ? 4000 : 15000);
+      }
+
+      function openChat() {
+        chatOpen = true;
+        box.hidden = false;
+        fab.hidden = true;
+        fab.setAttribute('aria-expanded', 'true');
+        setBadge(0);
+        if (chatToken) {
+          setChatMode(true);
+          pollChat(false);
+          syncPolling();
+          setTimeout(() => msgInput?.focus(), 120);
+        } else {
+          setChatMode(false);
+        }
+      }
+
+      function closeChat() {
+        chatOpen = false;
+        box.hidden = true;
+        fab.hidden = false;
+        fab.setAttribute('aria-expanded', 'false');
+        syncPolling();
+      }
+
+      fab?.addEventListener('click', openChat);
+      closeBtn?.addEventListener('click', closeChat);
+
+      startForm?.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        startErr.hidden = true;
+        const btn = document.getElementById('sc-start-btn');
+        btn.disabled = true; btn.textContent = 'Connecting to North Pole...';
+        try {
+          const res = await fetch('/api/chat/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: document.getElementById('sc-name').value.trim(),
+              email: document.getElementById('sc-email').value.trim(),
+              phone: document.getElementById('sc-phone').value.trim(),
+              message: document.getElementById('sc-first-msg').value.trim(),
+            })
+          });
+          const d = await res.json();
+          if (!res.ok) {
+            startErr.textContent = d.error || 'Please check your email and phone number.';
+            startErr.hidden = false;
+            btn.disabled = false; btn.textContent = '🎄 Start Chat with Santa & Elves →';
+            return;
+          }
+          chatToken = d.token;
+          lastMsgId = 0;
+          msgsEl.innerHTML = '';
+          try { localStorage.setItem(CHAT_KEY, chatToken); } catch (ex) {}
+          if (d.session && userMeta) {
+            userMeta.textContent = '🎄 ' + d.session.visitor_email + ' · ' + d.session.visitor_phone;
+          }
+          setChatMode(true);
+          appendMessages(d.messages || []);
+          syncPolling();
+          msgInput?.focus();
+        } catch (err) {
+          startErr.textContent = 'Connection error. Please try again.';
+          startErr.hidden = false;
+        } finally {
+          btn.disabled = false; btn.textContent = '🎄 Start Chat with Santa & Elves →';
+        }
+      });
+
+      sendForm?.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const text = (msgInput.value || '').trim();
+        if (!text || !chatToken) return;
+        msgInput.value = '';
+        try {
+          const res = await fetch('/api/chat/message', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: chatToken, message: text })
+          });
+          const d = await res.json();
+          if (res.ok && d.message) appendMessages([d.message]);
+        } catch (err) {}
+      });
+
+      resetBtn?.addEventListener('click', function () {
+        if (!confirm('Start a new chat with Santa & Elves?')) return;
+        chatToken = ''; lastMsgId = 0;
+        try { localStorage.removeItem(CHAT_KEY); } catch (e) {}
+        msgsEl.innerHTML = '';
+        if (pollTimer) clearInterval(pollTimer);
+        setChatMode(false);
+      });
+
+      if (chatToken) {
+        pollChat(true);
+        syncPolling();
+      }
     })();
   </script>
 </body>

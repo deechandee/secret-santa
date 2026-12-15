@@ -399,6 +399,28 @@ function init_schema_and_seed(PDO $pdo): void {
         );
         CREATE INDEX IF NOT EXISTS idx_pv_date ON page_views(date_key);
         CREATE INDEX IF NOT EXISTS idx_pv_visitor ON page_views(visitor_hash);
+        CREATE TABLE IF NOT EXISTS chat_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_token TEXT UNIQUE NOT NULL,
+            visitor_name TEXT NOT NULL DEFAULT '',
+            visitor_email TEXT NOT NULL,
+            visitor_phone TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open',
+            unread_admin INTEGER NOT NULL DEFAULT 1,
+            unread_visitor INTEGER NOT NULL DEFAULT 0,
+            last_message TEXT NOT NULL DEFAULT '',
+            last_message_at TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS chat_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id INTEGER NOT NULL,
+            sender TEXT NOT NULL,
+            body TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_chat_msg_sess ON chat_messages(session_id, id);
     ");
 
     $now = gmdate('c');

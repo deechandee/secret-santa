@@ -219,6 +219,124 @@ function handle_api_request(string $path, string $method): never {
         json_response(['ok' => true], 201);
     }
 
+    // ---- PUBLIC: LIVE CHAT WITH SANTA & ELVES ----
+    if ($path === '/api/chat/start' && $method === 'POST') {
+        $d = get_json_input();
+        $name = trim((string)($d['name'] ?? ''));
+        $email = strtolower(trim((string)($d['email'] ?? '')));
+        $phone = trim((string)($d['phone'] ?? ''));
+        $firstMsg = trim((string)($d['message'] ?? ''));
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            json_response(['error' => 'Please enter a valid email address so Santa & the Elves can reach you.'], 400);
+        }
+        $phoneDigits = preg_replace('/\D+/', '', $phone);
+        if (strlen($phoneDigits) < 6 || strlen($phone) > 32) {
+            json_response(['error' => 'Please enter a valid phone number (at least 6 digits).'], 400);
+        }
+        if ($name === '') {
+            $name = explode('@', $email)[0];
+        }
+        $name = substr($name, 0, 80);
+        $phone = substr($phone, 0, 32);
+
+        $token = bin2hex(random_bytes(24));
+        $now = gmdate('c');
+        $welcome = "Ho, ho, ho! 🎅 Welcome to the North Pole Workshop, {$name}! One of Santa's friendly Elves is right here — ask us anything about your personalized Santa video, photos, or order!";
+        $lastText = $firstMsg !== '' ? substr($firstMsg, 0, 240) : 'Started a new chat';
+
+        $pdo->prepare('INSERT INTO chat_sessions (session_token, visitor_name, visitor_email, visitor_phone, status, unread_admin, unread_visitor, last_message, last_message_at, created_at) VALUES (?, ?, ?, ?, ?, 1, 0, ?, ?, ?)')
+            ->execute([$token, $name, $email, $phone, 'open', $lastText, $now, $now]);
+        $sid = (int)$pdo->lastInsertId();
+
+        $pdo->prepare('INSERT INTO chat_messages (session_id, sender, body, created_at) VALUES (?, ?, ?, ?)')
+            ->execute([$sid, 'admin', $welcome, $now]);
+        if ($firstMsg !== '') {
+            $pdo->prepare('INSERT INTO chat_messages (session_id, sender, body, created_at) VALUES (?, ?, ?, ?)')
+                ->execute([$sid, 'visitor', substr($firstMsg, 0, 1500), $now]);
+        }
+
+        // Notify admin inbox so they can jump straight into live chat
+        $s = get_settings();
+        $adminInbox = trim((string)($s['mail_admin_email'] ?: $s['contact_email']));
+        if ($adminInbox !== '') {
+            $baseUrl = rtrim(get_base_url(), '/');
+            send_santaroo_mail(
+                $adminInbox,
+                "💬 New Santa & Elves Chat from {$name}",
+                "A visitor just started a live chat on {$s['site_name']}!\n\nName: {$name}\nEmail: {$email}\nPhone: {$phone}\n" . ($firstMsg !== '' ? "\nFirst message:\n{$firstMsg}\n" : '') . "\nOpen your Admin Panel → Santa & Elves Chat to reply right away!",
+                $email,
+                [],
+                false,
+                [
+                    'badge' => '💬 Live Chat Started',
+                    'heading' => "New Chat from {$name}",
+                    'ctaUrl' => $baseUrl . '/admin',
+                    'ctaLabel' => 'Open Live Chat in Admin →',
+                ]
+            );
+        }
+
+        $sess = $pdo->query("SELECT id, visitor_name, visitor_email, visitor_phone, status, created_at FROM chat_sessions WHERE id = {$sid}")->fetch();
+        $msgs = $pdo->query("SELECT id, sender, body, created_at FROM chat_messages WHERE session_id = {$sid} ORDER BY id ASC")->fetchAll();
+        json_response(['token' => $token, 'session' => $sess, 'messages' => $msgs], 201);
+    }
+
+    if ($path === '/api/chat/poll' && $method === 'GET') {
+        $token = trim((string)($_GET['token'] ?? ''));
+        $after = max(0, (int)($_GET['after'] ?? 0));
+        $peek = (($_GET['peek'] ?? '') === '1');
+        if ($token === '') json_response(['error' => 'Missing chat token.'], 400);
+
+        $st = $pdo->prepare('SELECT * FROM chat_sessions WHERE session_token = ? LIMIT 1');
+        $st->execute([$token]);
+        $sess = $st->fetch();
+        if (!$sess) json_response(['error' => 'Chat session not found.'], 404);
+
+        $mst = $pdo->prepare('SELECT id, sender, body, created_at FROM chat_messages WHERE session_id = ? AND id > ? ORDER BY id ASC');
+        $mst->execute([(int)$sess['id'], $after]);
+        $msgs = $mst->fetchAll();
+
+        if (!$peek && (int)$sess['unread_visitor'] > 0) {
+            $pdo->prepare('UPDATE chat_sessions SET unread_visitor = 0 WHERE id = ?')->execute([(int)$sess['id']]);
+            $sess['unread_visitor'] = 0;
+        }
+        json_response([
+            'session' => [
+                'id' => (int)$sess['id'],
+                'visitor_name' => $sess['visitor_name'],
+                'visitor_email' => $sess['visitor_email'],
+                'visitor_phone' => $sess['visitor_phone'],
+                'status' => $sess['status'],
+                'unread_visitor' => (int)$sess['unread_visitor'],
+            ],
+            'messages' => $msgs,
+        ]);
+    }
+
+    if ($path === '/api/chat/message' && $method === 'POST') {
+        $d = get_json_input();
+        $token = trim((string)($d['token'] ?? ''));
+        $body = trim((string)($d['message'] ?? ''));
+        if ($token === '') json_response(['error' => 'Missing chat token.'], 400);
+        if ($body === '') json_response(['error' => 'Please enter a message.'], 400);
+        $body = substr($body, 0, 1500);
+
+        $st = $pdo->prepare('SELECT * FROM chat_sessions WHERE session_token = ? LIMIT 1');
+        $st->execute([$token]);
+        $sess = $st->fetch();
+        if (!$sess) json_response(['error' => 'Chat session expired. Please start a new chat.'], 404);
+
+        $now = gmdate('c');
+        $pdo->prepare('INSERT INTO chat_messages (session_id, sender, body, created_at) VALUES (?, ?, ?, ?)')
+            ->execute([(int)$sess['id'], 'visitor', $body, $now]);
+        $mid = (int)$pdo->lastInsertId();
+        $pdo->prepare("UPDATE chat_sessions SET status = 'open', unread_admin = unread_admin + 1, last_message = ?, last_message_at = ? WHERE id = ?")
+            ->execute([substr($body, 0, 240), $now, (int)$sess['id']]);
+
+        json_response(['message' => ['id' => $mid, 'sender' => 'visitor', 'body' => $body, 'created_at' => $now]], 201);
+    }
+
     // ---- PUBLIC: POST /api/contact ----
     if ($path === '/api/contact' && $method === 'POST') {
         $d = get_json_input();
@@ -366,6 +484,7 @@ function handle_api_request(string $path, string $method): never {
                 $rev[$c] = ($rev[$c] ?? 0) + (float)$o['price'];
             }
         }
+        $unreadChats = (int)$pdo->query('SELECT COALESCE(SUM(unread_admin), 0) FROM chat_sessions')->fetchColumn();
         json_response([
             'totalOrders' => count($orders),
             'newOrders' => $newCount,
@@ -373,6 +492,7 @@ function handle_api_request(string $path, string $method): never {
             'delivered' => $delivCount,
             'revenueByCurrency' => $rev,
             'unreadMessages' => $unread,
+            'unreadChats' => $unreadChats,
             'letterCount' => $letters,
             'recentOrders' => $recent,
             'reach' => get_site_reach_stats($pdo),
@@ -1052,6 +1172,65 @@ function handle_api_request(string $path, string $method): never {
             $restored = restore_content_backup($pdo, (int)($d['backupId'] ?? 0));
             json_response(['ok' => true, 'restoredSummary' => $restored]);
         }
+    }
+
+    // ---- ADMIN LIVE CHATS (SANTA & ELVES) ----
+    if ($path === '/api/admin/chats' && $method === 'GET') {
+        require_admin_api(false);
+        $chats = $pdo->query('SELECT id, visitor_name, visitor_email, visitor_phone, status, unread_admin, last_message, last_message_at, created_at FROM chat_sessions ORDER BY last_message_at DESC, id DESC LIMIT 100')->fetchAll();
+        $totalUnread = 0;
+        foreach ($chats as $c) $totalUnread += (int)$c['unread_admin'];
+        json_response(['chats' => $chats, 'totalUnread' => $totalUnread]);
+    }
+
+    if (preg_match('#^/api/admin/chats/(\d+)$#', $path, $m)) {
+        $cid = (int)$m[1];
+        if ($method === 'GET') {
+            require_admin_api(false);
+            $st = $pdo->prepare('SELECT id, visitor_name, visitor_email, visitor_phone, status, unread_admin, last_message, last_message_at, created_at FROM chat_sessions WHERE id = ?');
+            $st->execute([$cid]);
+            $sess = $st->fetch();
+            if (!$sess) json_response(['error' => 'Chat not found'], 404);
+            $pdo->prepare('UPDATE chat_sessions SET unread_admin = 0 WHERE id = ?')->execute([$cid]);
+            $sess['unread_admin'] = 0;
+            $mst = $pdo->prepare('SELECT id, sender, body, created_at FROM chat_messages WHERE session_id = ? ORDER BY id ASC');
+            $mst->execute([$cid]);
+            json_response(['session' => $sess, 'messages' => $mst->fetchAll()]);
+        }
+        if ($method === 'PATCH') {
+            require_admin_api();
+            $d = get_json_input();
+            $status = ($d['status'] ?? 'open') === 'closed' ? 'closed' : 'open';
+            $pdo->prepare('UPDATE chat_sessions SET status = ? WHERE id = ?')->execute([$status, $cid]);
+            json_response(['ok' => true, 'status' => $status]);
+        }
+        if ($method === 'DELETE') {
+            require_admin_api();
+            $pdo->prepare('DELETE FROM chat_messages WHERE session_id = ?')->execute([$cid]);
+            $pdo->prepare('DELETE FROM chat_sessions WHERE id = ?')->execute([$cid]);
+            json_response(['ok' => true]);
+        }
+    }
+
+    if (preg_match('#^/api/admin/chats/(\d+)/reply$#', $path, $m) && $method === 'POST') {
+        require_admin_api();
+        $cid = (int)$m[1];
+        $d = get_json_input();
+        $body = trim((string)($d['message'] ?? ''));
+        if ($body === '') json_response(['error' => 'Reply message cannot be empty.'], 400);
+        $body = substr($body, 0, 2000);
+
+        $st = $pdo->prepare('SELECT id FROM chat_sessions WHERE id = ?');
+        $st->execute([$cid]);
+        if (!$st->fetchColumn()) json_response(['error' => 'Chat not found'], 404);
+
+        $now = gmdate('c');
+        $pdo->prepare('INSERT INTO chat_messages (session_id, sender, body, created_at) VALUES (?, ?, ?, ?)')
+            ->execute([$cid, 'admin', $body, $now]);
+        $mid = (int)$pdo->lastInsertId();
+        $pdo->prepare("UPDATE chat_sessions SET status = 'open', unread_admin = 0, unread_visitor = unread_visitor + 1, last_message = ?, last_message_at = ? WHERE id = ?")
+            ->execute([substr($body, 0, 240), $now, $cid]);
+        json_response(['message' => ['id' => $mid, 'sender' => 'admin', 'body' => $body, 'created_at' => $now]], 201);
     }
 
     // ---- ADMIN MESSAGES & LETTERS ----

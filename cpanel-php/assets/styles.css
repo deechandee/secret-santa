@@ -365,3 +365,136 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .alert-err { background: #FEF2F2; border: 1px solid #FCA5A5; color: #991B1B; }
 .alert-ok { background: #ECFDF5; border: 1px solid #86EFAC; color: #166534; }
 .alert-warn { background: #FFFBEB; border: 1px solid #FCD34D; color: #78350F; }
+
+/* Floating Chat with Santa & Elves Widget */
+.santa-chat-fab {
+  position: fixed;
+  right: 14px;
+  bottom: 72px;
+  z-index: 44;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 16px 11px 12px;
+  border-radius: 999px;
+  border: 2px solid #F6C85F;
+  background: linear-gradient(135deg, #B8050C 0%, var(--accent) 55%, #9B0A11 100%);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 12px 28px rgba(155, 10, 17, 0.35), 0 0 0 3px rgba(252, 161, 0, 0.16);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.santa-chat-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 34px rgba(155, 10, 17, 0.42), 0 0 0 4px rgba(252, 161, 0, 0.24);
+}
+@media (min-width: 768px) {
+  .santa-chat-fab { right: 22px; bottom: 22px; padding: 12px 18px 12px 13px; }
+}
+.santa-chat-fab-ico {
+  width: 30px; height: 30px; border-radius: 50%; background: #FFF8EB;
+  display: inline-flex; align-items: center; justify-content: center; position: relative; flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+}
+.santa-chat-fab-ico img { height: 22px; width: auto; }
+.santa-online-dot {
+  position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px;
+  border-radius: 50%; background: #22C55E; border: 2px solid #FFFFFF;
+}
+.santa-chat-badge {
+  position: absolute; top: -6px; right: -4px; min-width: 21px; height: 21px; padding: 0 6px;
+  border-radius: 999px; background: #FCA100; color: #1C1917; font-size: 11px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center; border: 2px solid #FFFFFF;
+}
+.santa-chat-fab-txt-short { display: inline; }
+.santa-chat-fab-txt-full { display: none; }
+@media (min-width: 480px) {
+  .santa-chat-fab-txt-short { display: none; }
+  .santa-chat-fab-txt-full { display: inline; }
+}
+
+.santa-chat-box {
+  position: fixed;
+  right: 12px;
+  bottom: 72px;
+  z-index: 55;
+  width: 372px;
+  max-width: calc(100vw - 24px);
+  height: 520px;
+  max-height: calc(100vh - 96px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #FFFDF8;
+  border: 2px solid rgba(252, 161, 0, 0.55);
+  box-shadow: 0 22px 54px rgba(28, 25, 23, 0.28);
+}
+@media (min-width: 768px) {
+  .santa-chat-box { right: 22px; bottom: 22px; max-height: calc(100vh - 48px); }
+}
+.santa-chat-hdr {
+  background: linear-gradient(135deg, #8F060C 0%, var(--accent) 55%, #102C19 100%);
+  color: #FFFFFF;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 2px solid rgba(252, 161, 0, 0.5);
+}
+.santa-chat-hdr-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.santa-chat-avatar {
+  width: 38px; height: 38px; border-radius: 50%; background: #FFF8EB;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  border: 2px solid #F6C85F; position: relative;
+}
+.santa-chat-avatar img { height: 26px; width: auto; }
+.santa-chat-close {
+  width: 32px; height: 32px; border-radius: 50%; border: 0;
+  background: rgba(255,255,255,0.16); color: #FFFFFF; font-size: 16px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.santa-chat-close:hover { background: rgba(255,255,255,0.28); }
+.santa-chat-body {
+  flex: 1; overflow-y: auto; padding: 16px;
+  background: radial-gradient(circle at top right, rgba(252,161,0,0.08), transparent 45%), #FAF6EE;
+}
+.santa-chat-welcome-card {
+  background: #FFFFFF; border: 1px solid #EFE4D0; border-left: 4px solid #FCA100;
+  border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.5; color: #292524;
+  margin-bottom: 14px;
+}
+.santa-chat-msgs { display: flex; flex-direction: column; gap: 10px; }
+.sc-bubble {
+  max-width: 84%; padding: 10px 13px; border-radius: 14px; font-size: 13.5px; line-height: 1.48;
+  white-space: pre-wrap; word-break: break-word;
+}
+.sc-bubble.admin {
+  align-self: flex-start; background: #FFFFFF; color: #1C1917;
+  border: 1px solid #EADCC5; border-bottom-left-radius: 4px;
+  box-shadow: 0 2px 6px rgba(28,25,23,0.04);
+}
+.sc-bubble.visitor {
+  align-self: flex-end; background: var(--accent); color: #FFFFFF;
+  border-bottom-right-radius: 4px;
+  box-shadow: 0 3px 10px rgba(221,7,15,0.2);
+}
+.sc-bubble-meta {
+  font-size: 10px; opacity: 0.72; margin-top: 4px;
+}
+.sc-bubble.admin .sc-bubble-who {
+  font-size: 10.5px; font-weight: 700; color: #9A5B00; margin-bottom: 3px;
+}
+.santa-chat-foot {
+  padding: 10px 12px; background: #FFFFFF; border-top: 1px solid #E7DFD3;
+  display: flex; gap: 8px; align-items: center;
+}
+.santa-chat-foot input {
+  flex: 1; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+  font-size: 13.5px; font-family: inherit; background: #FAF7F2;
+}
+.santa-chat-foot input:focus { outline: 2px solid rgba(221,7,15,0.2); border-color: var(--accent); background: #FFFFFF; }
