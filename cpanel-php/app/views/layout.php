@@ -13,6 +13,7 @@ $baseUrl = get_base_url();
 $canonical = $baseUrl . ($path === '/' ? '/' : $path);
 $year = gmdate('Y');
 $copyright = str_replace('{year}', $year, (string)($content['footer']['copyright'] ?? "© {$year} {$siteName}. All rights reserved."));
+$flashSale = get_flash_sale_state($settings);
 ?>
 <!DOCTYPE html>
 <html lang="en" style="<?= h($accentVars) ?>">
@@ -30,12 +31,20 @@ $copyright = str_replace('{year}', $year, (string)($content['footer']['copyright
   <meta property="og:type" content="website" />
   <link rel="canonical" href="<?= h($canonical) ?>" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/assets/styles.css?v=6" />
+  <link rel="stylesheet" href="/assets/styles.css?v=7" />
 </head>
 <body>
   <a href="#main-content" class="sr-only">Skip to content</a>
 
-  <?php if (!empty($settings['announcement_enabled']) && !empty($content['announcement']['text'])): ?>
+  <?php if (!empty($flashSale['active'])): ?>
+  <div class="flash-bar" data-flash-deadline="<?= h($flashSale['deadline']) ?>">
+    <span class="flash-live-dot" aria-hidden="true"></span>
+    <span class="flash-pill-gold">🔥 <?= (int)$flashSale['percent'] ?>% OFF · 24H FLASH SALE</span>
+    <span>Limited Time Offer — Ends in</span>
+    <span class="flash-clock-pill" data-flash-clock>23:59:59</span>
+    <a href="/order" class="flash-bar-cta">Claim <?= (int)$flashSale['percent'] ?>% Off →</a>
+  </div>
+  <?php elseif (!empty($settings['announcement_enabled']) && !empty($content['announcement']['text'])): ?>
   <div class="announcement">
     <span><?= h($content['announcement']['text']) ?></span>
     <?php if (!empty($content['announcement']['linkLabel'])): ?>
@@ -67,7 +76,7 @@ $copyright = str_replace('{year}', $year, (string)($content['footer']['copyright
       </nav>
 
       <div class="header-actions">
-        <a href="/order" class="btn btn-primary btn-sm header-order-btn" data-close-nav>Order now</a>
+        <a href="/order" class="btn btn-primary btn-sm header-order-btn <?= !empty($flashSale['active']) ? 'pulse-cta' : '' ?>" data-close-nav><?= !empty($flashSale['active']) ? '🔥 50% OFF · Order' : 'Order now' ?></a>
         <button type="button" class="menu-toggle" id="mobile-menu-btn" aria-expanded="false" aria-controls="mobile-nav-drawer" aria-label="Toggle navigation menu">
           <span id="mobile-menu-icon" aria-hidden="true">☰</span>
         </button>
@@ -84,7 +93,7 @@ $copyright = str_replace('{year}', $year, (string)($content['footer']['copyright
       <a href="/letter" data-close-nav>Letter to Santa</a>
       <a href="/certificate" data-close-nav>Nice List Certificate</a>
       <a href="/contact" data-close-nav>Contact</a>
-      <a href="/order" class="btn btn-primary btn-full" style="margin-top:12px" data-close-nav>Order now</a>
+      <a href="/order" class="btn btn-primary btn-full <?= !empty($flashSale['active']) ? 'pulse-cta' : '' ?>" style="margin-top:12px" data-close-nav><?= !empty($flashSale['active']) ? '🔥 Claim 50% OFF — Order Now' : 'Order now' ?></a>
     </nav>
   </header>
 
@@ -166,7 +175,7 @@ $copyright = str_replace('{year}', $year, (string)($content['footer']['copyright
 
   <?php if ($view !== 'order'): ?>
   <div class="sticky-mobile-cta">
-    <a href="/order" class="btn btn-primary btn-full">✨ Order your Santa video</a>
+    <a href="/order" class="btn btn-primary btn-full <?= !empty($flashSale['active']) ? 'pulse-cta' : '' ?>"><?= !empty($flashSale['active']) ? '🔥 50% OFF (24h Only) — Order Now →' : '✨ Order your Santa video' ?></a>
   </div>
   <?php endif; ?>
 
@@ -358,6 +367,24 @@ $copyright = str_replace('{year}', $year, (string)($content['footer']['copyright
         if (saveBtn) saveBtn.hidden = false;
       });
       document.getElementById('cookie-save')?.addEventListener('click', () => saveConsent(analyticsChk?.checked));
+
+      // Global synced 24-hour Flash Sale countdown clocks
+      const flashDeadlineIso = <?= json_encode((string)($flashSale['active'] ? $flashSale['deadline'] : '')) ?>;
+      const flashClocks = document.querySelectorAll('[data-flash-clock]');
+      if (flashDeadlineIso && flashClocks.length) {
+        const endTs = Date.parse(flashDeadlineIso);
+        function tickFlashClocks() {
+          const diff = Math.max(0, endTs - Date.now());
+          const totalSec = Math.floor(diff / 1000);
+          const hrs = Math.floor(totalSec / 3600);
+          const mins = Math.floor((totalSec % 3600) / 60);
+          const secs = totalSec % 60;
+          const txt = String(hrs).padStart(2, '0') + 'h : ' + String(mins).padStart(2, '0') + 'm : ' + String(secs).padStart(2, '0') + 's';
+          flashClocks.forEach(el => { el.textContent = diff > 0 ? txt : '00h : 00m : 00s'; });
+        }
+        tickFlashClocks();
+        setInterval(tickFlashClocks, 1000);
+      }
 
       // Floating Chat with Santa & Elves
       const CHAT_KEY = 'sr_santa_chat_token_v1';

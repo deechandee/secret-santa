@@ -6,6 +6,7 @@ declare(strict_types=1);
 /** @var array $products */
 $siteName = (string)($settings['site_name'] ?? 'Santaroo');
 $accentColor = (string)($settings['accent_color'] ?? '#DD070F');
+$flashSale = get_flash_sale_state($settings);
 ?>
 
 <?php if ($view === 'order'):
@@ -75,6 +76,15 @@ $accentColor = (string)($settings['accent_color'] ?? '#DD070F');
       </div>
     <?php else: ?>
       <div id="order-wizard-root">
+        <?php if (!empty($flashSale['active'])): ?>
+          <div class="hero-sale-strip" style="margin-top:0;margin-bottom:22px">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="pulse-badge">🔥 <?= (int)$flashSale['percent'] ?>% OFF APPLIED</span>
+              <span style="font-size:13.5px;font-weight:700;color:#1C1917">24-Hour Limited Flash Sale — Half price automatically applied at checkout!</span>
+            </div>
+            <span class="flash-clock-pill" data-flash-clock>23h : 59m : 59s</span>
+          </div>
+        <?php endif; ?>
         <?php if ($cancelledOrder): ?>
           <div class="alert alert-warn" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
             <div>
@@ -103,11 +113,24 @@ $accentColor = (string)($settings['accent_color'] ?? '#DD070F');
           <div data-step="0">
             <h2 style="font-size:22px;font-weight:700;margin-bottom:18px">Choose a package</h2>
             <div class="grid-2">
-              <?php foreach ($products as $p): ?>
-                <button type="button" data-prod-card="<?= (int)$p['id'] ?>" data-prod-name="<?= h($p['name']) ?>" data-prod-price="<?= h(format_money((float)$p['price'], (string)$p['currency'])) ?>" class="card" style="padding:18px;text-align:left;cursor:pointer">
-                  <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline">
+              <?php foreach ($products as $p):
+                $pr = calc_sale_price((float)$p['price'], $flashSale);
+                $priceLabel = $pr['discounted']
+                  ? (format_money($pr['final'], (string)$p['currency']) . ' (50% OFF — was ' . format_money($pr['original'], (string)$p['currency']) . ')')
+                  : format_money((float)$p['price'], (string)$p['currency']);
+              ?>
+                <button type="button" data-prod-card="<?= (int)$p['id'] ?>" data-prod-name="<?= h($p['name']) ?>" data-prod-price="<?= h($priceLabel) ?>" class="card" style="padding:18px;text-align:left;cursor:pointer">
+                  <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
                     <strong class="font-display" style="font-size:16px"><?= h($p['name']) ?></strong>
-                    <strong class="font-display" style="font-size:17px;color:var(--accent)"><?= h(format_money((float)$p['price'], (string)$p['currency'])) ?></strong>
+                    <?php if ($pr['discounted']): ?>
+                      <span style="display:inline-flex;align-items:baseline;gap:7px;flex-wrap:wrap">
+                        <span class="pulse-badge" style="font-size:10px;padding:2px 8px">50% OFF</span>
+                        <span class="price-was" style="font-size:13px"><?= h(format_money($pr['original'], (string)$p['currency'])) ?></span>
+                        <strong class="font-display pulse-price" style="font-size:20px;color:var(--accent)"><?= h(format_money($pr['final'], (string)$p['currency'])) ?></strong>
+                      </span>
+                    <?php else: ?>
+                      <strong class="font-display" style="font-size:17px;color:var(--accent)"><?= h(format_money((float)$p['price'], (string)$p['currency'])) ?></strong>
+                    <?php endif; ?>
                   </div>
                   <p style="font-size:12px;color:var(--ink-muted);margin-top:8px"><?= h($p['description']) ?></p>
                 </button>

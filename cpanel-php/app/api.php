@@ -96,27 +96,37 @@ function handle_api_request(string $path, string $method): never {
             }
         }
 
+        $settings = get_settings();
+        $flashSale = get_flash_sale_state($settings);
+        $pricing = calc_sale_price((float)$product['price'], $flashSale);
+        $chargedPrice = $pricing['final'];
+        $stripeProdName = $pricing['discounted']
+            ? ($product['name'] . ' (' . $pricing['percent'] . '% OFF 24h Flash Sale)')
+            : (string)$product['name'];
+
         $stmt = $pdo->prepare('INSERT INTO orders (order_number, product_id, product_name, price, currency, children_json, special_message, photos_meta_json, parent_name, parent_email, status, payment_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
         $stmt->execute([
-            $orderNumber, $product['id'], $product['name'], $product['price'], $product['currency'],
+            $orderNumber, $product['id'], $product['name'], $chargedPrice, $product['currency'],
             json_encode($children, JSON_UNESCAPED_UNICODE), $specialMessage,
             json_encode($photoMeta, JSON_UNESCAPED_UNICODE), $parentName, $parentEmail,
             'new', 'unpaid', gmdate('c'),
         ]);
         $orderId = (int)$pdo->lastInsertId();
 
-        $settings = get_settings();
         $checkoutUrl = trim((string)($settings['checkout_url'] ?? ''));
         $stripeMode = false;
 
         $childNamesList = implode(', ', array_map(static fn($c) => $c['name'], $children));
         $stripeRes = create_stripe_checkout_session([
             'order_number' => $orderNumber,
-            'product_name' => $product['name'],
-            'price' => $product['price'],
+            'product_name' => $stripeProdName,
+            'price' => $chargedPrice,
             'currency' => $product['currency'],
             'parent_email' => $parentEmail,
         ], $childNamesList);
+
+        // Ensure emails reflect the actual discounted price charged
+        $product['price'] = $chargedPrice;
 
         if (!empty($stripeRes['enabled'])) {
             if (empty($stripeRes['ok'])) {

@@ -125,6 +125,40 @@ function format_money(float $price, string $currency = 'AUD'): string {
     return $sym . $formatted;
 }
 
+function get_flash_sale_state(array $settings): array {
+    $pct = (int)($settings['flash_sale_percent'] ?? 0);
+    $deadline = trim((string)($settings['countdown_deadline'] ?? ''));
+    $ts = $deadline !== '' ? strtotime($deadline) : false;
+    $remaining = ($ts !== false) ? ($ts - time()) : 0;
+    $active = ($pct > 0 && $pct < 100 && $remaining > 0);
+    return [
+        'active' => $active,
+        'percent' => $active ? $pct : 0,
+        'deadline' => $deadline,
+        'remainingSeconds' => max(0, (int)$remaining),
+    ];
+}
+
+function calc_sale_price(float $basePrice, array $sale): array {
+    if (!empty($sale['active']) && !empty($sale['percent'])) {
+        $final = round($basePrice * (100 - (int)$sale['percent']) / 100, 2);
+        return [
+            'original' => $basePrice,
+            'final' => $final,
+            'saved' => round(max(0.0, $basePrice - $final), 2),
+            'discounted' => true,
+            'percent' => (int)$sale['percent'],
+        ];
+    }
+    return [
+        'original' => $basePrice,
+        'final' => $basePrice,
+        'saved' => 0.0,
+        'discounted' => false,
+        'percent' => 0,
+    ];
+}
+
 function db(): PDO {
     static $pdo = null;
     if ($pdo instanceof PDO) return $pdo;
@@ -566,6 +600,30 @@ function init_schema_and_seed(PDO $pdo): void {
             ->execute(['https://www.youtube.com/watch?v=Zqv_6CjhDzg', $now]);
         $pdo->prepare('INSERT INTO kv_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
             ->execute(['migration_v4_hero_sample_video', $now]);
+    }
+
+    // Safe schema migration: add flash_sale_percent column to site_settings
+    $setCols = array_column($pdo->query('PRAGMA table_info(site_settings)')->fetchAll(), 'name');
+    if (!in_array('flash_sale_percent', $setCols, true)) {
+        $pdo->exec('ALTER TABLE site_settings ADD COLUMN flash_sale_percent INTEGER NOT NULL DEFAULT 50');
+    }
+
+    // One-time live DB migration: launch 24-hour 50% OFF Flash Sale with live 24h countdown
+    $migStmt->execute(['migration_v5_flash_sale_50_24h']);
+    if (!$migStmt->fetchColumn()) {
+        $saleDeadline = gmdate('Y-m-d\TH:i:s\Z', time() + 86400);
+        $pdo->prepare("UPDATE site_settings SET flash_sale_percent = 50, countdown_deadline = ?, announcement_enabled = 1, updated_at = ? WHERE id = 'singleton'")
+            ->execute([$saleDeadline, $now]);
+        $cdRow = $pdo->query("SELECT data_json FROM content_sections WHERE section_key = 'countdown'")->fetchColumn();
+        $cdData = is_string($cdRow) ? (json_decode($cdRow, true) ?: []) : [];
+        $cdData['eyebrow'] = '🔥 24-Hour Flash Sale · 50% OFF Everything';
+        $cdData['title'] = '50% OFF Ends In 24 Hours!';
+        $cdData['subtitle'] = 'Half-price personalized Santa videos, short reels, and rustic Santa letters for the next 24 hours only — lock in your 50% discount before the timer hits zero!';
+        $cdData['ctaText'] = '🔥 Claim 50% OFF Now →';
+        $pdo->prepare("UPDATE content_sections SET data_json = ?, updated_at = ? WHERE section_key = 'countdown'")
+            ->execute([json_encode($cdData, JSON_UNESCAPED_UNICODE), $now]);
+        $pdo->prepare('INSERT INTO kv_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
+            ->execute(['migration_v5_flash_sale_50_24h', $now]);
     }
 
     // Seed generic honest FAQs
