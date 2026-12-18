@@ -368,19 +368,21 @@ $flashSale = get_flash_sale_state($settings);
       });
       document.getElementById('cookie-save')?.addEventListener('click', () => saveConsent(analyticsChk?.checked));
 
-      // Global synced 24-hour Flash Sale countdown clocks
+      // Global synced 24-hour Flash Sale countdown clocks (auto-rolls +24h seamlessly on expiry)
       const flashDeadlineIso = <?= json_encode((string)($flashSale['active'] ? $flashSale['deadline'] : '')) ?>;
       const flashClocks = document.querySelectorAll('[data-flash-clock]');
       if (flashDeadlineIso && flashClocks.length) {
-        const endTs = Date.parse(flashDeadlineIso);
+        let endTs = Date.parse(flashDeadlineIso);
         function tickFlashClocks() {
-          const diff = Math.max(0, endTs - Date.now());
+          const now = Date.now();
+          while (!isNaN(endTs) && endTs <= now) { endTs += 86400000; }
+          const diff = Math.max(0, endTs - now);
           const totalSec = Math.floor(diff / 1000);
           const hrs = Math.floor(totalSec / 3600);
           const mins = Math.floor((totalSec % 3600) / 60);
           const secs = totalSec % 60;
           const txt = String(hrs).padStart(2, '0') + 'h : ' + String(mins).padStart(2, '0') + 'm : ' + String(secs).padStart(2, '0') + 's';
-          flashClocks.forEach(el => { el.textContent = diff > 0 ? txt : '00h : 00m : 00s'; });
+          flashClocks.forEach(el => { el.textContent = txt; });
         }
         tickFlashClocks();
         setInterval(tickFlashClocks, 1000);

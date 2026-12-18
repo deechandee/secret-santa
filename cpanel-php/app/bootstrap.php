@@ -127,15 +127,43 @@ function format_money(float $price, string $currency = 'AUD'): string {
 
 function get_flash_sale_state(array $settings): array {
     $pct = (int)($settings['flash_sale_percent'] ?? 0);
+    if ($pct <= 0 || $pct >= 100) {
+        return [
+            'active' => false,
+            'percent' => 0,
+            'deadline' => trim((string)($settings['countdown_deadline'] ?? '')),
+            'remainingSeconds' => 0,
+        ];
+    }
+
+    $now = time();
     $deadline = trim((string)($settings['countdown_deadline'] ?? ''));
     $ts = $deadline !== '' ? strtotime($deadline) : false;
-    $remaining = ($ts !== false) ? ($ts - time()) : 0;
-    $active = ($pct > 0 && $pct < 100 && $remaining > 0);
+
+    // Evergreen 24-hour auto-roll: whenever the 24h window ends, automatically start the next 24h cycle
+    if ($ts === false || $ts <= $now) {
+        if ($ts !== false && $ts > 0) {
+            $elapsed = $now - $ts;
+            $nextTs = $now + (86400 - ($elapsed % 86400));
+        } else {
+            $nextTs = $now + 86400;
+        }
+        $deadline = gmdate('Y-m-d\TH:i:s\Z', $nextTs);
+        $ts = $nextTs;
+        try {
+            db()->prepare("UPDATE site_settings SET countdown_deadline = ?, updated_at = ? WHERE id = 'singleton'")
+                ->execute([$deadline, gmdate('c')]);
+        } catch (Throwable $e) {
+            // Non-fatal if DB is briefly busy
+        }
+    }
+
+    $remaining = max(1, (int)($ts - $now));
     return [
-        'active' => $active,
-        'percent' => $active ? $pct : 0,
+        'active' => true,
+        'percent' => $pct,
         'deadline' => $deadline,
-        'remainingSeconds' => max(0, (int)$remaining),
+        'remainingSeconds' => $remaining,
     ];
 }
 

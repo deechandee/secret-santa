@@ -280,7 +280,8 @@ $flashSale = get_flash_sale_state($settings);
 <?php endif; ?>
 
 <!-- COUNTDOWN -->
-<?php if (!empty($settings['countdown_deadline'])): ?>
+<?php $cdDeadline = !empty($flashSale['active']) ? $flashSale['deadline'] : (string)($settings['countdown_deadline'] ?? ''); ?>
+<?php if ($cdDeadline !== ''): ?>
 <section class="section">
   <div class="container">
     <div class="card" style="overflow:hidden;box-shadow:var(--shadow-md)">
@@ -290,7 +291,7 @@ $flashSale = get_flash_sale_state($settings);
         <h2 class="section-title"><?= h($content['countdown']['title']) ?></h2>
         <p class="section-sub" style="max-width:560px;margin:12px auto 0"><?= h($content['countdown']['subtitle']) ?></p>
 
-        <div class="countdown-grid" id="countdown-grid" data-deadline="<?= h($settings['countdown_deadline']) ?>">
+        <div class="countdown-grid" id="countdown-grid" data-deadline="<?= h($cdDeadline) ?>" data-rolling="<?= !empty($flashSale['active']) ? '1' : '0' ?>">
           <div class="cd-tile" style="background:#FFF5F5;border-color:rgba(221,7,15,0.28)"><div class="cd-num" id="cd-d" style="color:#DD070F">00</div><div class="cd-lbl">Days</div></div>
           <div class="cd-tile" style="background:#FFF9EB;border-color:rgba(252,161,0,0.4)"><div class="cd-num" id="cd-h" style="color:#B36B00">23</div><div class="cd-lbl">Hours</div></div>
           <div class="cd-tile" style="background:#EEF9F1;border-color:rgba(37,122,5,0.28)"><div class="cd-num" id="cd-m" style="color:#102C19">59</div><div class="cd-lbl">Mins</div></div>
@@ -377,12 +378,17 @@ $flashSale = get_flash_sale_state($settings);
       });
     });
 
-    // Countdown
+    // Countdown (auto-rolls every 24h when rolling flash sale is active)
     const grid = document.getElementById('countdown-grid');
     if (grid) {
-      const target = Date.parse(grid.getAttribute('data-deadline') || '');
+      let target = Date.parse(grid.getAttribute('data-deadline') || '');
+      const isRolling = grid.getAttribute('data-rolling') === '1';
       function tick() {
-        const diff = target - Date.now();
+        const now = Date.now();
+        if (isRolling && !isNaN(target)) {
+          while (target <= now) { target += 86400000; }
+        }
+        const diff = target - now;
         if (isNaN(target) || diff <= 0) {
           grid.hidden = true;
           const exp = document.getElementById('cd-expired');
